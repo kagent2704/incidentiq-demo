@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IncidentIQ</title>
+<style>
+:root{font-family:"Segoe UI",system-ui,sans-serif;background:#f5f7fb;color:#182641;font-size:15px;--nav:#121d34;--ink:#182641;--muted:#4c5b71;--blue:#2852ce;--line:#dce3ef;--surface:#fff}
+*{box-sizing:border-box}body{margin:0}a{color:inherit}button,input,select{font:inherit}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #687fff;outline-offset:3px}
+.app{display:grid;grid-template-columns:222px minmax(0,1fr);min-height:100vh}aside{background:var(--nav);color:#fff;padding:27px 19px;display:flex;flex-direction:column;gap:32px;position:sticky;top:0;height:100vh}.brand{display:flex;align-items:center;gap:10px;font-size:22px;font-weight:750;text-decoration:none;letter-spacing:-.04em}.mark{display:grid;place-items:center;width:35px;height:35px;color:#fff;background:#3b5de0;border-radius:10px;font-size:20px}.navlabel{color:#b0bed6;font-size:12px;margin:0 0 9px 10px}.navitem{display:block;padding:10px;margin-bottom:6px;border-radius:8px;text-decoration:none;color:#dbe5f7}.navitem[aria-current=page]{background:#293957;color:#fff}.sidebar-note{margin-top:auto;color:#bfcae0;font-size:13px;line-height:1.5}
+.workspace{min-width:0}.topbar{background:white;border-bottom:1px solid var(--line);height:64px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 clamp(18px,4vw,52px);color:var(--muted)}main{max-width:1330px;margin:0 auto;padding:32px clamp(16px,4vw,52px) 70px}h1,h2,h3,p{margin:0}h1{font-size:clamp(34px,5vw,56px);line-height:1.05;letter-spacing:-.055em;margin-bottom:12px}h2{font-size:22px;letter-spacing:-.03em;margin-bottom:10px}h3{font-size:17px}p{line-height:1.55}.muted{color:var(--muted)}.hero{color:#fff;background:linear-gradient(118deg,#172740 12%,#28499a 100%);border-radius:18px;padding:clamp(25px,5vw,54px);margin-bottom:22px}.hero p{color:#e2eafa;max-width:55ch}.hero form{margin-top:26px}
+.panel,.stat,details{background:var(--surface);border:1px solid var(--line);border-radius:12px}.panel{padding:22px;margin:18px 0}.stats,.inputs,.criteria{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(162px,100%),1fr));gap:12px}.stats{margin:22px 0}.stat{padding:16px 18px;color:var(--muted)}.stat b{display:block;font-size:30px;margin-top:4px;color:var(--ink)}.criteria div{background:#f5f7fb;border-radius:8px;padding:11px;color:#34445e;font-weight:600}.inputs{margin-top:14px}
+button,.button{display:inline-block;background:var(--blue);color:#fff;border:0;border-radius:8px;padding:10px 15px;font-weight:650;text-decoration:none;cursor:pointer}.hero button{background:#fff;color:#233e8b}.secondary{background:#e8eeff;color:#213e9b}button:hover,.button:hover{filter:brightness(.94)}input,select{display:block;width:100%;border:1px solid #a7b5ca;border-radius:7px;padding:8px;color:var(--ink);background:white;margin-top:5px}label{display:block;font-weight:600}.notice{background:#fff3d9;border:1px solid #dcc38c;padding:13px;border-radius:8px;margin-bottom:16px}
+.toolbar{position:sticky;bottom:10px;background:#172740;color:white;padding:12px 14px;border-radius:11px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;box-shadow:0 8px 20px #17274033;margin-top:15px}.toolbar .button{background:#dce8ff;color:#183b91}.toolbar span{margin-left:auto}
+details{margin:10px 0}summary{cursor:pointer;font-weight:700;padding:15px 19px}summary .summary-meta{color:var(--muted);font-weight:500;margin-left:8px;font-size:13px}.finding{padding:16px 19px;border-top:1px solid var(--line);overflow-wrap:anywhere}.finding h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.finding p{margin:8px 0}.evidence{background:#f2f5fb;border-radius:7px;padding:10px 12px}.pill{display:inline-block;background:#dcf2e8;color:#174e3a;border-radius:20px;padding:4px 9px;font-size:12px;font-weight:650}.fail{background:#ffe4df;color:#822c20}.uncertain{background:#fff0ce;color:#654605}.finding .action{color:#214397}.filters{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.filters label{font-size:13px}.filters select{width:auto}.results-heading{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}.results-heading h2{margin:0}[hidden]{display:none!important}
+@media(max-width:800px){.app{grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto;flex-direction:row;justify-content:space-between;align-items:center;padding:13px 16px;gap:10px}nav{display:flex;gap:5px}.navitem{margin:0;padding:7px}.sidebar-note,.navlabel{display:none}.topbar{height:50px}.brand{font-size:19px}}@media(max-width:480px){.topbar .mode{display:none}.mark{width:28px;height:28px}.navitem{font-size:13px}.toolbar span{margin-left:0}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+<a class="brand" href="{{ url_for('home') }}"><span class="mark" aria-hidden="true">✓</span> IncidentIQ</a>
+<nav aria-label="Workspace"><p class="navlabel">Workspace</p>
+<a class="navitem" href="{{ url_for('home') }}" {% if not audit %}aria-current="page"{% endif %}>New audit</a>
+{% if audit %}<a class="navitem" href="#findings" aria-current="page">Audit results</a>{% endif %}
+</nav>
+<p class="sidebar-note">Incident quality workspace<br>Checklist {{ audit.version if audit else 'demo-1' }}</p>
+</aside>
+<div class="workspace">
+<header class="topbar"><span>Service delivery / {{ 'Audit results' if audit else 'New audit' }}</span>
+<span class="mode">{{ 'Hosted synthetic demo' if hosted else 'Local workspace' }}</span></header>
+<main>
+{% if not audit %}
+{% if error %}<p class="notice" role="alert">{{ error }}</p>{% endif %}
+<section class="hero"><h1>Incident quality audit</h1>
+<p>Review incident records against seven quality checks, confirm the evidence, and export an audit workbook.</p>
+<form method="post" action="{{ url_for('run') }}"><button name="source" value="sample">Run synthetic sample</button></form>
+</section>
+{% if not hosted %}<section class="panel">
+<h2>Upload an incident batch</h2>
+<form method="post" enctype="multipart/form-data" action="{{ url_for('run') }}">
+<div class="inputs"><label>Incident CSV<input type="file" name="file" accept=".csv" required></label>
+<label>Opened month (optional)<input type="month" name="month"></label>
+<label>Service line (optional)<input type="text" name="service" placeholder="All service lines"></label></div>
+<button class="secondary">Run audit</button>
+</form></section>{% endif %}
+<section class="panel"><h2>Audit checklist</h2><div class="criteria">
+{% for item in ['Logging', 'Priority', 'Category', 'First assignment', 'Status', 'Work notes', 'Resolution'] %}<div>{{ item }}</div>{% endfor %}
+</div></section>
+{% else %}
+<h1>Audit results</h1>
+<p class="muted">{{ audit.source }} · {{ audit.count }} incidents · Policy {{ audit.version }} · {{ audit.model }}</p>
+<div class="stats">
+{% for status in ['Pass', 'Fail', 'Needs Human Review', 'Rejected'] %}
+<div class="stat">{{ status }}<b>{{ counts[status] }}</b></div>
+{% endfor %}
+</div>
+{% if repeat %}
+<section class="panel"><h2>Recurring findings</h2>
+{% for check, total in repeat.items() %}<p><strong>{{ check }}</strong> appears on {{ total }} tickets.
+{% if check == 'Work notes' %}Consider checking the queue for overdue updates during daily review.{% endif %}</p>{% endfor %}
+</section>
+{% endif %}
+<div class="results-heading" id="findings"><h2>Review evidence by incident</h2>
+<div class="filters"><label for="result-filter">Show</label><select id="result-filter">
+<option value="">All results</option><option value="pending">Awaiting review</option>
+<option>Fail</option><option>Needs Human Review</option><option>Pass</option><option>Rejected</option>
+</select></div></div>
+<p id="empty-filter" class="panel" hidden>No findings match this filter.</p>
+<form method="post" action="{{ url_for('review', audit_id=audit_id) }}">
+{% if hosted %}<input type="hidden" name="saved" value="{{ saved|tojson|forceescape }}">{% endif %}
+{% for group in audit.findings|batch(7) %}
+{% set base = loop.index0 * 7 %}
+<details {% if loop.first or group|selectattr('suggested','ne','Pass')|list %}open{% endif %}>
+<summary>{{ group[0].incident }} <span class="summary-meta">{{ group|length }} checks</span></summary>
+{% for finding in group %}
+{% set idx = base + loop.index0 %}
+{% set result = finding.get('final', finding.suggested) %}
+<div class="finding" data-result="{{ result }}" data-pending="{{ 1 if finding.final is undefined and finding.suggested != 'Pass' else 0 }}">
+<h3>{{ finding.check }} <span class="pill {{ 'fail' if result == 'Fail' else 'uncertain' if result == 'Needs Human Review' else '' }}">{{ result }}</span></h3>
+{% if finding.final is defined %}<p class="muted">Agent result {{ finding.suggested }} · Latest review {{ finding.reviews[-1].decision }}{% if finding.reviews[-1].note %} · {{ finding.reviews[-1].note }}{% endif %}</p>{% endif %}
+<p><strong>Criterion</strong> {{ finding.rule }}</p>
+<p class="evidence"><strong>Evidence</strong> {{ finding.evidence }}</p>
+<p>{{ finding.reason }}</p>
+{% if result == 'Fail' or finding.suggested == 'Fail' %}<p class="action"><strong>Suggested action</strong> {{ finding.action }}</p>{% endif %}
+<div class="inputs">
+<label>Reviewer decision<select name="decision-{{ idx }}">
+<option value="">Keep current status</option><option>Approve</option><option>Reject</option>
+<optgroup label="Correct result"><option>Pass</option><option>Fail</option><option>Needs Human Review</option></optgroup>
+</select></label>
+<label>Reviewer note<input name="note-{{ idx }}" maxlength="1000" placeholder="Required for corrections and rejections"></label>
+</div></div>
+{% endfor %}
+</details>
+{% endfor %}
+<div class="toolbar"><button>Save decisions</button>
+{% if pending %}<span>{{ pending }} findings awaiting review before export</span>{% else %}
+{% if hosted %}<button class="button" name="export" value="1">Download audit workbook</button>
+{% else %}<a class="button" href="{{ url_for('report', audit_id=audit_id) }}">Download audit workbook</a>{% endif %}{% endif %}</div>
+</form>
+{% endif %}
+</main></div></div>
+<script>
+const filter = document.querySelector("#result-filter");
+filter?.addEventListener("change", () => {
+  const groups = [...document.querySelectorAll("details")];
+  for (const group of groups) {
+    const findings = [...group.querySelectorAll(".finding")];
+    for (const item of findings) {
+      item.hidden = filter.value === "pending" ? item.dataset.pending !== "1"
+        : Boolean(filter.value) && item.dataset.result !== filter.value;
+    }
+    group.hidden = findings.every(item => item.hidden);
+    if (filter.value && !group.hidden) group.open = true;
+  }
+  document.querySelector("#empty-filter").hidden = groups.some(group => !group.hidden);
+});
+</script>
+</body>
+</html>
