@@ -36,3 +36,12 @@ The model processes contextual checks in one batch. It must return a source fiel
 ## Vercel
 
 Import the repository using the Flask preset and root app.py entrypoint. The hosted workspace accepts only synthetic CSVs up to 48 KB and 30 matching incidents per audit. Hosted reviews and batch state travel with the current results page, so export before starting another audit or closing that page. Hosted mode uses offline evaluation until the model endpoint and signing secret are configured. Local mode persists audit and reviewer history in SQLite next to the app.
+
+## Additional synthetic batches
+
+| CSV | Month | Service line | Scenario |
+| --- | --- | --- | --- |
+| [Healthy baseline](synthetic_healthy_baseline.csv) | 2026-09 | Digital Services | Six resolved incidents with clean ticket checks and both SLAs met. |
+| [SLA breaches and pauses](synthetic_sla_breaches_and_pauses.csv) | 2026-10 | Retail Operations | Actual breaches and incidents that met SLA after approved wait time. |
+| [Ageing and repeat issues](synthetic_ageing_and_repeat_issues.csv) | 2026-11 | Workplace Support | Open queue backlog, an at-risk resolution SLA, and recurring work-note gaps. |
+| [Missing and conflicting evidence](synthetic_missing_and_conflicting_evidence.csv) | 2026-12 | Corporate IT | Missing history, a clock export contradiction, and findings that require review. |
