@@ -1,38 +1,38 @@
 # IncidentIQ
 
-IncidentIQ is a local, pro-code incident quality audit demo. One Python workflow reads incident records, evaluates seven checks, records reviewer decisions, and exports an Excel workbook.
+IncidentIQ is a Python/Flask demo for monthly service-quality audits. It evaluates the seven ticket-quality parameters, reads exported response and resolution SLA records, summarizes queue performance, and generates a reviewer-approved workbook.
 
 ## Run locally
-
-From this folder, with Python 3.10 or later:
 
 ```powershell
 python -m pip install -r requirements.txt
 python app.py
 ```
 
-Open http://127.0.0.1:8067 and choose **Run synthetic sample**. Review the failed and uncertain checks, save decisions, then download the workbook. To correct a finding, choose a replacement result and add a reason. A rejected finding is retained in the audit sheet and excluded from the CAPA tracker.
+Open http://127.0.0.1:8067 and run the synthetic sample. To demonstrate a fresh audit, download and upload the second synthetic batch, select December 2026, and enter Retail Operations as the service line.
 
-The sample contains a clean resolved ticket, repeated work-note gaps, a missing assignment history, and examples spanning all seven checks. The longest update interval is measured from opening through resolution or the audit cut-off. The demo interprets three days as 72 elapsed hours and applies a small demo impact and routing matrix.
+1. Compare the response and resolution SLA summaries. Expand a queue to inspect the status, target, measured elapsed time, pauses, and source event evidence for its tickets.
+2. In the first batch, INC-1002 has a resolution breach, INC-1004 met its target after an approved pause, INC-1005 has unknown SLA results, and INC-1006 is open and ageing with its resolution SLA at risk.
+3. Check recurring work-note findings. Approve, reject, or correct failed and uncertain findings, then save the decisions. Corrections and rejections require a reason. To approve a corrective action as well, use **Confirm failure and approve action** on a failed finding.
+4. Export the **Audited Incidents**, **CAPA Tracker**, **Service Review**, and **SLA Evidence** worksheets. Confirmed failures enter CAPA, and confirmed repeats receive a suggested preventive action.
 
-## CSV input
+## Input and demo policies
 
-Use sample.csv as the template. The month filter uses the opening timestamp and the service filter is an exact case-insensitive match. Timestamps use YYYY-MM-DDTHH:MM in a common local timezone. Notes use timestamp~action~current status, with | between entries. Use one line per incident. Sample audit cut-offs are fixed in the source data. Use synthetic or authorized anonymized records.
+Use sample.csv and challenge.csv as templates. Month filters on opening date and service line is an exact case-insensitive match. Use YYYY-MM-DDTHH:MM timestamps in a common local timezone. Work notes use timestamp~action~current status, with | between entries. Use one row per incident. The first assignment and current assignment group are separate fields.
 
-## Optional local model
+SLA columns are flattened from synthetic exported SLA records. The response and resolution columns each carry exported status, target hours, chargeable elapsed hours, paused hours and event evidence. The demo uses exported status and elapsed time. Empty or invalid records are Unknown. It does not reconstruct SLA calendars. Breach-rate denominators include Met and Breached only. Ageing means a ticket is open for at least 120 elapsed hours at the audit cut-off. The work-note check separately uses a 72-hour interval, a demo interpretation of the three-day rule. Priority and routing use demo mappings.
 
-The default uses deterministic rules and keyword heuristics. If you already run Ollama on port 11434 and have a model installed, set its local model name before starting the app:
+## Contextual model configuration
 
-```powershell
-$env:INCIDENTIQ_OLLAMA_MODEL = "your-installed-model"
-python app.py
-```
+The demo runs offline with deterministic rules and keyword heuristics by default. To enable model-assisted evaluation of description relevance, category, and resolution, configure these environment variables:
 
-The local model can reassess baseline passes for logging, category and resolution. Missing evidence and rule failures retain their baseline result. A failed or invalid model response sends that check to human review. Clear this environment variable to return to offline mode.
+- INCIDENTIQ_MODEL_URL — a trusted OpenAI-compatible chat completions endpoint.
+- INCIDENTIQ_MODEL — the model identifier accepted by that endpoint.
+- INCIDENTIQ_MODEL_KEY — bearer token if required by the provider.
+- INCIDENTIQ_STATE_SECRET — a high-entropy signing secret required for hosted model mode. Signed audit state expires after eight hours.
 
-Reviews and their history are stored in incidentiq.db next to the app. Failed and uncertain findings require a reviewer decision before export. Open incidents show resolution as deferred for review. This local demo uses CSV input, a single reviewer, and local workbook download. Findings and action suggestions do not change incident tickets.
+The model processes contextual checks in one batch. It must return a source field and a verbatim quote that can be found in the provided ticket evidence. Invalid or unavailable assessments are marked Needs Human Review. Explicit missing-field failures and timestamp rules stay deterministic. The existing local Ollama option remains available via INCIDENTIQ_OLLAMA_MODEL when no chat endpoint is configured.
 
+## Vercel
 
-## Vercel deployment
-
-Import this repository into Vercel with the Flask framework preset. The entrypoint is app.py. The hosted demo runs the bundled synthetic batch with offline rules. It carries reviewer decisions in the current page's form between submissions and regenerates the audit against the same source on each request. Starting a new audit or refreshing the original results URL clears that state. The hosted workspace has no incident upload or shared audit history. Run locally to upload CSVs, persist reviews in SQLite, or connect to Ollama.
+Import the repository using the Flask preset and root app.py entrypoint. The hosted workspace accepts only synthetic CSVs up to 48 KB and 30 matching incidents per audit. Hosted reviews and batch state travel with the current results page, so export before starting another audit or closing that page. Hosted mode uses offline evaluation until the model endpoint and signing secret are configured. Local mode persists audit and reviewer history in SQLite next to the app.

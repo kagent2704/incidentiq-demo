@@ -13,6 +13,7 @@
 button,.button{display:inline-block;background:var(--blue);color:#fff;border:0;border-radius:8px;padding:10px 15px;font-weight:650;text-decoration:none;cursor:pointer}.hero button{background:#fff;color:#233e8b}.secondary{background:#e8eeff;color:#213e9b}button:hover,.button:hover{filter:brightness(.94)}input,select{display:block;width:100%;border:1px solid #a7b5ca;border-radius:7px;padding:8px;color:var(--ink);background:white;margin-top:5px}label{display:block;font-weight:600}.notice{background:#fff3d9;border:1px solid #dcc38c;padding:13px;border-radius:8px;margin-bottom:16px}
 .toolbar{position:sticky;bottom:10px;background:#172740;color:white;padding:12px 14px;border-radius:11px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;box-shadow:0 8px 20px #17274033;margin-top:15px}.toolbar .button{background:#dce8ff;color:#183b91}.toolbar span{margin-left:auto}
 details{margin:10px 0}summary{cursor:pointer;font-weight:700;padding:15px 19px}summary .summary-meta{color:var(--muted);font-weight:500;margin-left:8px;font-size:13px}.finding{padding:16px 19px;border-top:1px solid var(--line);overflow-wrap:anywhere}.finding h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.finding p{margin:8px 0}.evidence{background:#f2f5fb;border-radius:7px;padding:10px 12px}.pill{display:inline-block;background:#dcf2e8;color:#174e3a;border-radius:20px;padding:4px 9px;font-size:12px;font-weight:650}.fail{background:#ffe4df;color:#822c20}.uncertain{background:#fff0ce;color:#654605}.finding .action{color:#214397}.filters{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.filters label{font-size:13px}.filters select{width:auto}.results-heading{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}.results-heading h2{margin:0}[hidden]{display:none!important}
+ .table-wrap{overflow:auto;margin-top:14px}table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}th{background:#f1f4fb;color:#34445e;white-space:nowrap}td a,.panel p a{color:#214397}.panel p+p{margin-top:8px}.section-nav{margin:16px 0;display:flex;gap:14px;flex-wrap:wrap;color:#214397}.source-links{margin-top:12px;display:flex;gap:16px;flex-wrap:wrap;color:#214397}.upload-check{display:flex;gap:8px;align-items:center;margin:12px 0}.upload-check input{width:auto;margin:0}#findings details{scroll-margin-top:12px}.ageing-list{margin-top:8px}
 @media(max-width:800px){.app{grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto;flex-direction:row;justify-content:space-between;align-items:center;padding:13px 16px;gap:10px}nav{display:flex;gap:5px}.navitem{margin:0;padding:7px}.sidebar-note,.navlabel{display:none}.topbar{height:50px}.brand{font-size:19px}}@media(max-width:480px){.topbar .mode{display:none}.mark{width:28px;height:28px}.navitem{font-size:13px}.toolbar span{margin-left:0}}
 </style>
 </head>
@@ -24,7 +25,7 @@ details{margin:10px 0}summary{cursor:pointer;font-weight:700;padding:15px 19px}s
 <a class="navitem" href="{{ url_for('home') }}" {% if not audit %}aria-current="page"{% endif %}>New audit</a>
 {% if audit %}<a class="navitem" href="#findings" aria-current="page">Audit results</a>{% endif %}
 </nav>
-<p class="sidebar-note">Incident quality workspace<br>Checklist {{ audit.version if audit else 'demo-1' }}</p>
+<p class="sidebar-note">Incident quality workspace<br>Checklist {{ audit.version if audit else 'demo-2' }}</p>
 </aside>
 <div class="workspace">
 <header class="topbar"><span>Service delivery / {{ 'Audit results' if audit else 'New audit' }}</span>
@@ -32,35 +33,63 @@ details{margin:10px 0}summary{cursor:pointer;font-weight:700;padding:15px 19px}s
 <main>
 {% if not audit %}
 {% if error %}<p class="notice" role="alert">{{ error }}</p>{% endif %}
-<section class="hero"><h1>Incident quality audit</h1>
-<p>Review incident records against seven quality checks, confirm the evidence, and export an audit workbook.</p>
+<section class="hero"><h1>Monthly service quality audit</h1>
+<p>Audit ticket quality, inspect SLA performance and queue backlog, and publish a reviewed service summary.</p>
 <form method="post" action="{{ url_for('run') }}"><button name="source" value="sample">Run synthetic sample</button></form>
 </section>
-{% if not hosted %}<section class="panel">
+<section class="panel">
 <h2>Upload an incident batch</h2>
 <form method="post" enctype="multipart/form-data" action="{{ url_for('run') }}">
 <div class="inputs"><label>Incident CSV<input type="file" name="file" accept=".csv" required></label>
 <label>Opened month (optional)<input type="month" name="month"></label>
-<label>Service line (optional)<input type="text" name="service" placeholder="All service lines"></label></div>
+<label>Service line (optional)<input type="text" name="service" placeholder="All service lines" maxlength="100"></label></div>
+{% if hosted %}<label class="upload-check"><input type="checkbox" name="synthetic" value="yes" required> This CSV contains synthetic incident records only.</label>{% endif %}
 <button class="secondary">Run audit</button>
-</form></section>{% endif %}
+</form>
+<div class="source-links"><a href="{{ url_for('sample_csv') }}">Sample CSV</a><a href="{{ url_for('challenge_csv') }}">Download the second synthetic batch</a></div>
+</section>
 <section class="panel"><h2>Audit checklist</h2><div class="criteria">
 {% for item in ['Logging', 'Priority', 'Category', 'First assignment', 'Status', 'Work notes', 'Resolution'] %}<div>{{ item }}</div>{% endfor %}
 </div></section>
 {% else %}
-<h1>Audit results</h1>
-<p class="muted">{{ audit.source }} · {{ audit.count }} incidents · Policy {{ audit.version }} · {{ audit.model }}</p>
+<h1>Service audit results</h1>
+<p class="muted">{{ audit.source }} · {{ audit.count }} incidents · Policy {{ audit.version }} · {{ audit.model }}{% if audit.month %} · {{ audit.month }}{% endif %}{% if audit.service %} · {{ audit.service }}{% endif %}</p>
+<nav class="section-nav" aria-label="Audit sections"><a href="#service-overview">Service overview</a><a href="#queues">Queues</a><a href="#findings">Ticket review</a></nav>
 <div class="stats">
 {% for status in ['Pass', 'Fail', 'Needs Human Review', 'Rejected'] %}
 <div class="stat">{{ status }}<b>{{ counts[status] }}</b></div>
 {% endfor %}
 </div>
-{% if repeat %}
-<section class="panel"><h2>Recurring findings</h2>
-{% for check, total in repeat.items() %}<p><strong>{{ check }}</strong> appears on {{ total }} tickets.
-{% if check == 'Work notes' %}Consider checking the queue for overdue updates during daily review.{% endif %}</p>{% endfor %}
+<section class="panel" id="service-overview">
+<h2>{{ 'Draft service review' if pending else 'Service review' }}</h2>
+<p><strong>{{ quality.confirmed }} confirmed non-conformities</strong> · {{ pending }} awaiting review · {{ quality.ageing|length }} ageing open incidents</p>
+<p class="muted">Ageing starts at {{ quality.ageing_hours }} elapsed hours. SLA results come from the exported clocks. The breach-rate denominator includes Met and Breached only.</p>
+<div class="table-wrap"><table>
+<thead><tr><th scope="col">SLA</th><th scope="col">Met</th><th scope="col">Breached</th><th scope="col">At risk</th><th scope="col">In progress</th><th scope="col">Unknown</th><th scope="col">Breach rate</th></tr></thead>
+<tbody>{% for kind, numbers in quality.sla.items() %}
+<tr><th scope="row">{{ kind }}</th>{% for status in ['Met','Breached','At risk','In progress','Unknown'] %}<td>{{ numbers[status] }}</td>{% endfor %}
+<td>{% if numbers.decided %}{{ (numbers['Breached'] / numbers.decided * 100)|round(1) }}% ({{ numbers['Breached'] }}/{{ numbers.decided }}){% else %}—{% endif %}</td></tr>
+{% endfor %}</tbody></table></div>
+{% if quality.ageing %}<p class="ageing-list"><strong>Ageing open incidents</strong>
+{% for item in quality.ageing %}<a href="#ticket-{{ item.id }}">{{ item.id }}</a> ({{ item.age }} h){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
 </section>
-{% endif %}
+{% if quality.patterns %}<section class="panel"><h2>Recurring quality findings</h2>
+{% for check, ids in quality.patterns.items() %}<p><strong>{{ check }}</strong> · {{ ids|length }} tickets · {{ quality.confirmed_by_check.get(check, [])|length }} confirmed in this pattern.
+{% for id in ids %}<a href="#ticket-{{ id }}">{{ id }}</a>{{ ', ' if not loop.last }}{% endfor %}
+{% if check == 'Work notes' %} Suggested prevention: check the queue for overdue updates daily.{% endif %}</p>{% endfor %}
+</section>{% endif %}
+<section class="panel" id="queues"><h2>Team and queue monitoring</h2>
+{% if quality.queues %}
+<div class="table-wrap"><table><thead><tr><th scope="col">Assignment group</th><th scope="col">Volume</th><th scope="col">Open</th><th scope="col">Ageing</th><th scope="col">Response breaches</th><th scope="col">Resolution breaches</th><th scope="col">Recurring quality issues</th></tr></thead><tbody>
+{% for queue in quality.queues %}<tr><th scope="row">{{ queue.name }}</th><td>{{ queue.tickets|length }}</td><td>{{ queue.backlog }}</td><td>{{ queue.ageing }}</td>
+{% for numbers in [queue.response,queue.resolution] %}<td>{{ numbers['Breached'] }}/{{ numbers.decided }}{% if numbers.decided %} ({{ (numbers['Breached'] / numbers.decided * 100)|round(1) }}%){% endif %}</td>{% endfor %}
+<td>{% for check, ids in queue.patterns.items() %}{{ check }} ({{ ids|length }}){{ ', ' if not loop.last }}{% else %}—{% endfor %}</td></tr>{% endfor %}</tbody></table></div>
+{% for queue in quality.queues %}<details><summary>{{ queue.name }} · {{ queue.tickets|length }} tickets</summary>
+<div class="table-wrap"><table><thead><tr><th scope="col">Incident</th><th scope="col">SLA</th><th scope="col">Status</th><th scope="col">Target</th><th scope="col">Elapsed</th><th scope="col">Paused</th><th scope="col">Event evidence</th></tr></thead><tbody>
+{% for item in queue.tickets %}{% for row in item.sla %}<tr><th scope="row"><a href="#ticket-{{ item.id }}">{{ item.id }}</a></th><td>{{ row.kind }}</td><td><span class="pill {{ 'fail' if row.status == 'Breached' else 'uncertain' if row.status in ['At risk','Unknown'] else '' }}">{{ row.status }}</span></td><td>{{ row.target or '—' }}</td><td>{{ row.elapsed or '—' }}</td><td>{{ row.pause or '—' }}</td><td>{{ row.note }}</td></tr>{% endfor %}{% endfor %}
+</tbody></table></div></details>{% endfor %}
+{% else %}<p>This saved audit predates the queue and SLA fields. Run a new batch to populate this view.</p>{% endif %}
+</section>
 <div class="results-heading" id="findings"><h2>Review evidence by incident</h2>
 <div class="filters"><label for="result-filter">Show</label><select id="result-filter">
 <option value="">All results</option><option value="pending">Awaiting review</option>
@@ -68,10 +97,11 @@ details{margin:10px 0}summary{cursor:pointer;font-weight:700;padding:15px 19px}s
 </select></div></div>
 <p id="empty-filter" class="panel" hidden>No findings match this filter.</p>
 <form method="post" action="{{ url_for('review', audit_id=audit_id) }}">
-{% if hosted %}<input type="hidden" name="saved" value="{{ saved|tojson|forceescape }}">{% endif %}
+{% if hosted %}<input type="hidden" name="saved" value="{{ saved|tojson|forceescape }}">
+<input type="hidden" name="state" value="{{ state|tojson|forceescape }}">{% endif %}
 {% for group in audit.findings|batch(7) %}
 {% set base = loop.index0 * 7 %}
-<details {% if loop.first or group|selectattr('suggested','ne','Pass')|list %}open{% endif %}>
+<details id="ticket-{{ group[0].incident }}" {% if loop.first or group|selectattr('suggested','ne','Pass')|list %}open{% endif %}>
 <summary>{{ group[0].incident }} <span class="summary-meta">{{ group|length }} checks</span></summary>
 {% for finding in group %}
 {% set idx = base + loop.index0 %}
@@ -85,7 +115,7 @@ details{margin:10px 0}summary{cursor:pointer;font-weight:700;padding:15px 19px}s
 {% if result == 'Fail' or finding.suggested == 'Fail' %}<p class="action"><strong>Suggested action</strong> {{ finding.action }}</p>{% endif %}
 <div class="inputs">
 <label>Reviewer decision<select name="decision-{{ idx }}">
-<option value="">Keep current status</option><option>Approve</option><option>Reject</option>
+<option value="">Keep current status</option><option>Approve</option><option>Reject</option>{% if result == 'Fail' %}<option value="Approve action">Confirm failure and approve action</option>{% endif %}
 <optgroup label="Correct result"><option>Pass</option><option>Fail</option><option>Needs Human Review</option></optgroup>
 </select></label>
 <label>Reviewer note<input name="note-{{ idx }}" maxlength="1000" placeholder="Required for corrections and rejections"></label>
@@ -102,8 +132,19 @@ details{margin:10px 0}summary{cursor:pointer;font-weight:700;padding:15px 19px}s
 </main></div></div>
 <script>
 const filter = document.querySelector("#result-filter");
+document.addEventListener("click", (event) => {
+  const link = event.target.closest('a[href^="#ticket-"]');
+  if (!link) return;
+  const ticket = document.getElementById(link.getAttribute("href").slice(1));
+  if (!ticket) return;
+  if (filter?.value) {
+    filter.value = "";
+    filter.dispatchEvent(new Event("change"));
+  }
+  ticket.open = true;
+});
 filter?.addEventListener("change", () => {
-  const groups = [...document.querySelectorAll("details")];
+  const groups = [...document.querySelectorAll("form details[id^=ticket-]")];
   for (const group of groups) {
     const findings = [...group.querySelectorAll(".finding")];
     for (const item of findings) {

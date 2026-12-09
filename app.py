@@ -10,17 +10,20 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from flask import Flask, abort, redirect, render_template, request, send_file, url_for
+from itsdangerous import BadData, URLSafeTimedSerializer
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from audit import REVIEW, VERSION, evaluate, read_batch
+from context_engine import contextualize
+from service_quality import SLA_STATES, incident_metrics, summarize
 
 ROOT = Path(__file__).resolve().parent
 app = Flask(__name__)
-app.config.update(MAX_CONTENT_LENGTH=512 * 1024, DATABASE=ROOT / "incidentiq.db")
+app.config.update(MAX_CONTENT_LENGTH=512 * 1024, MAX_FORM_MEMORY_SIZE=512 * 1024, DATABASE=ROOT / "incidentiq.db")
 HOSTED = os.getenv("VERCEL") == "1"
-DECISIONS = {"Approve", "Reject", "Pass", "Fail", REVIEW}
+DECISIONS = {"Approve", "Reject", "Pass", "Fail", REVIEW, "Approve action"}
 
 
 def connect():
@@ -41,9 +44,28 @@ def deployment_context():
     return {"hosted": HOSTED}
 
 
-def demo_tickets():
-    with (ROOT / "sample.csv").open(encoding="utf-8-sig", newline="") as sample:
-        return read_batch(sample, "", "")
+def sample_text():
+    return (ROOT / "sample.csv").read_text(encoding="utf-8-sig")
+
+
+def new_audit(tickets, source, month="", service="", use_model=True):
+    gateway = use_model and bool(os.getenv("INCIDENTIQ_MODEL_URL") and os.getenv("INCIDENTIQ_MODEL"))
+    mode = "Offline rules and heuristics"
+    ollama = use_model and not HOSTED and not gateway and os.getenv("INCIDENTIQ_OLLAMA_MODEL")
+    findings = [finding for ticket in tickets for finding in evaluate(ticket, use_model=bool(ollama))]
+    if gateway:
+        mode = contextualize(tickets, findings)
+    elif ollama:
+        mode = f"{ollama} · local model"
+    return {"findings": findings, "incidents": [incident_metrics(t) for t in tickets],
+            "count": len(tickets), "version": VERSION, "source": source, "month": month,
+            "service": service, "model": mode,
+            "created": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+
+
+def signer():
+    secret = os.getenv("INCIDENTIQ_STATE_SECRET")
+    return URLSafeTimedSerializer(secret, salt="incidentiq-audit") if secret else None
 
 
 @app.get("/")
@@ -51,34 +73,48 @@ def home():
     return render_template("index.html")
 
 
+@app.get("/sample.csv")
+def sample_csv():
+    return send_file(ROOT / "sample.csv", as_attachment=True, download_name="IncidentIQ_Synthetic_Example.csv")
+
+
+@app.get("/challenge.csv")
+def challenge_csv():
+    return send_file(ROOT / "challenge.csv", as_attachment=True, download_name="IncidentIQ_Synthetic_Challenge.csv")
+
+
 @app.post("/run")
 def run():
     sample = request.form.get("source") == "sample"
-    if HOSTED:
-        if not sample:
-            abort(400, "The hosted demo uses the bundled synthetic batch.")
-        return redirect(url_for("view", audit_id="sample"), 303)
     upload = request.files.get("file")
     try:
         if sample:
-            content = (ROOT / "sample.csv").read_text(encoding="utf-8-sig")
+            content = sample_text()
         elif upload and upload.filename.lower().endswith(".csv"):
             content = upload.read().decode("utf-8-sig")
         else:
             raise ValueError("Choose a CSV file or run the synthetic sample.")
+        if HOSTED and not sample and request.form.get("synthetic") != "yes":
+            raise ValueError("Confirm that the CSV contains synthetic incident records.")
+        if HOSTED and len(content.encode()) > 48 * 1024:
+            raise ValueError("The hosted demo accepts CSVs up to 48 KB.")
         month = request.form.get("month", "").strip()
         if month:
             datetime.strptime(month, "%Y-%m")
-        tickets = read_batch(io.StringIO(content), month, request.form.get("service", "").strip())
+        service = request.form.get("service", "").strip()[:100]
+        tickets = read_batch(io.StringIO(content), month, service)
     except (ValueError, UnicodeError) as error:
         return render_template("index.html", error=str(error)), 400
 
-    findings = [finding for ticket in tickets for finding in evaluate(ticket)]
+    source = "Synthetic sample" if sample else Path(upload.filename).name[:160]
+    serializer = signer() if HOSTED else None
+    audit = new_audit(tickets, source, month, service, use_model=not HOSTED or bool(serializer))
+    if HOSTED:
+        state = {"token": serializer.dumps(audit)} if serializer else {
+            "csv": content, "source": source, "month": month, "service": service,
+        }
+        return dashboard("sample", audit, state=state)
     audit_id = uuid.uuid4().hex
-    audit = {"findings": findings, "count": len(tickets), "version": VERSION,
-             "source": "Synthetic sample" if sample else Path(upload.filename).name,
-             "model": os.getenv("INCIDENTIQ_OLLAMA_MODEL") or "Offline rules",
-             "created": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     with closing(connect()) as db, db:
         db.execute("INSERT INTO audit VALUES (?, ?)", (audit_id, json.dumps(audit)))
     return redirect(url_for("view", audit_id=audit_id), 303)
@@ -89,18 +125,18 @@ def view(audit_id):
     if HOSTED:
         if audit_id != "sample":
             abort(404)
-        return dashboard(audit_id, hosted_audit())
+        audit = hosted_audit()
+        return dashboard(audit_id, audit, state={"csv": sample_text(), "source": audit["source"]})
     with closing(connect()) as db:
         audit = load(db, audit_id)
     return dashboard(audit_id, audit)
 
 
-def dashboard(audit_id, audit, saved=None):
+def dashboard(audit_id, audit, saved=None, state=None):
     counts = Counter(f.get("final", f["suggested"]) for f in audit["findings"])
-    repeat = Counter(f["check"] for f in audit["findings"] if f.get("final", f["suggested"]) == "Fail")
     pending = sum(f["suggested"] != "Pass" and "final" not in f for f in audit["findings"])
     return render_template("index.html", audit=audit, audit_id=audit_id, counts=counts,
-                           pending=pending, saved=saved or {}, repeat={k: v for k, v in repeat.items() if v >= 2})
+                           pending=pending, saved=saved or {}, state=state or {}, quality=summarize(audit))
 
 
 @app.post("/audit/<audit_id>/review")
@@ -108,13 +144,14 @@ def review(audit_id):
     if HOSTED:
         if audit_id != "sample":
             abort(404)
-        audit = hosted_audit()
-        saved = saved_decisions()
+        state = parse_object("state")
+        audit = restore_hosted_audit(state)
+        saved = parse_object("saved")
         saved.update(form_decisions(audit))
         apply_decisions(audit, saved)
         if request.form.get("export"):
             return workbook_response(audit)
-        return dashboard(audit_id, audit, saved)
+        return dashboard(audit_id, audit, saved, state)
     with closing(connect()) as db, db:
         db.execute("BEGIN IMMEDIATE")
         audit = load(db, audit_id)
@@ -124,11 +161,31 @@ def review(audit_id):
 
 
 def hosted_audit():
-    tickets = demo_tickets()
-    return {"count": len(tickets), "source": "Synthetic sample", "version": VERSION,
-            "model": "Offline rules", "findings": [
-                finding for ticket in tickets for finding in evaluate(ticket, use_model=False)
-            ]}
+    return new_audit(read_batch(io.StringIO(sample_text()), "", ""), "Synthetic sample", use_model=False)
+
+
+def restore_hosted_audit(state):
+    if not state:
+        return hosted_audit()
+    if "token" in state:
+        try:
+            serializer = signer()
+            if not serializer or not isinstance(state["token"], str):
+                raise ValueError
+            return serializer.loads(state["token"], max_age=8 * 3600)
+        except (ValueError, BadData):
+            abort(400, "The audit session expired. Run the batch again.")
+    try:
+        text, source = state["csv"], state["source"]
+        month, service = state.get("month", ""), state.get("service", "")
+        if not all(isinstance(value, str) for value in (text, source, month, service)):
+            raise ValueError
+        if len(text.encode()) > 48 * 1024:
+            raise ValueError
+        tickets = read_batch(io.StringIO(text), month, service)
+        return new_audit(tickets, source[:160], month, service, use_model=False)
+    except (ValueError, KeyError):
+        abort(400, "Invalid incident batch state.")
 
 
 def form_decisions(audit):
@@ -143,9 +200,9 @@ def form_decisions(audit):
     return decisions
 
 
-def saved_decisions():
+def parse_object(field):
     try:
-        saved = json.loads(request.form.get("saved", "{}"))
+        saved = json.loads(request.form.get(field, "{}"))
         if not isinstance(saved, dict):
             raise ValueError
         return saved
@@ -164,9 +221,9 @@ def apply_decisions(audit, decisions):
         if not isinstance(decision, str) or decision not in DECISIONS or not isinstance(note, str):
             abort(400, "Invalid review decision.")
         note = note.strip()[:1000]
-        if decision != "Approve" and not note:
+        if decision not in {"Approve", "Approve action"} and not note:
             abort(400, "Add a review note for each correction or rejection.")
-        finding["final"] = {"Approve": finding["suggested"], "Reject": "Rejected"}.get(decision, decision)
+        finding["final"] = {"Approve": finding["suggested"], "Reject": "Rejected", "Approve action": "Fail"}.get(decision, decision)
         finding.setdefault("reviews", []).append({
             "decision": decision, "note": note,
             "at": datetime.now(timezone.utc).isoformat(timespec="seconds") if not HOSTED else None,
@@ -186,9 +243,36 @@ def workbook_response(audit):
     if any(f["suggested"] != "Pass" and "final" not in f for f in audit["findings"]):
         abort(409, "Review all failed or uncertain findings before export.")
     workbook = Workbook()
+    quality = summarize(audit)
     checks = workbook.active
     checks.title = "Audited Incidents"
     capa = workbook.create_sheet("CAPA Tracker")
+    service = workbook.create_sheet("Service Review")
+    sla = workbook.create_sheet("SLA Evidence")
+    service.append(["Section", "Metric", "Value", "Supporting detail"])
+    service.append(["Scope", "Batch", audit["source"],
+                    f"Month: {audit.get('month') or 'All'} | Service: {audit.get('service') or 'All'}"])
+    service.append(["Quality", "Confirmed non-conformities", quality["confirmed"], "Reviewer-approved or corrected to Fail"])
+    service.append(["Backlog", "Ageing incidents", len(quality["ageing"]),
+                    ", ".join(item["id"] for item in quality["ageing"])])
+    for kind, counts in quality["sla"].items():
+        for status in SLA_STATES:
+            service.append(["SLA", f"{kind} {status}", counts[status], "Exported SLA records"])
+        service.append(["SLA", f"{kind} breach rate", f"{counts['Breached']}/{counts['decided']}",
+                        "Denominator includes Met and Breached only"])
+    for queue in quality["queues"]:
+        response, resolution = queue["response"], queue["resolution"]
+        service.append(["Queue", queue["name"], len(queue["tickets"]),
+                        f"{queue['backlog']} open · {queue['ageing']} ageing · "
+                        f"response breaches {response['Breached']}/{response['decided']} · "
+                        f"resolution breaches {resolution['Breached']}/{resolution['decided']}"])
+    for check, ids in quality["confirmed_patterns"].items():
+        service.append(["Pattern", check, len(ids), ", ".join(ids)])
+    sla.append(["Incident", "Queue", "SLA", "Status", "Target hours", "Elapsed hours", "Paused hours", "Event evidence"])
+    for incident in audit.get("incidents", []):
+        for item in incident["sla"]:
+            sla.append([incident["id"], incident["queue"], item["kind"], item["status"], item["target"],
+                        item["elapsed"], item["pause"], item["note"]])
     checks.append(["Incident", "Check", "Agent result", "Audit outcome", "Evidence", "Criterion",
                    "Reason", "Review note", "Reviewed UTC", "Policy version", "Evaluation mode"])
     capa.append(["Incident", "Non-conformity", "Evidence", "Criterion", "Corrective action",
@@ -204,9 +288,10 @@ def workbook_response(audit):
                           if finding["check"] == "Work notes" else
                           "Review the recurring finding with the service team and update its checklist.")
             capa.append([finding["incident"], finding["check"], finding["evidence"], finding["rule"],
-                         finding["action"], preventive if failures[finding["check"]] >= 2 else "", "Proposed"])
+                         finding["action"], preventive if failures[finding["check"]] >= 2 else "", "Approved" if last.get("decision") == "Approve action" else "Proposed"])
     for sheet, widths in [(checks, [17, 20, 26, 26, 58, 43, 45, 36, 28, 17, 25]),
-                          (capa, [17, 22, 58, 43, 45, 48, 15])]:
+                          (capa, [17, 22, 58, 43, 45, 48, 15]),
+                          (service, [16, 30, 25, 76]), (sla, [17, 24, 16, 18, 18, 18, 18, 60])]:
         sheet.freeze_panes = "C2"
         sheet.auto_filter.ref = sheet.dimensions
         for col, width in enumerate(widths, 1):

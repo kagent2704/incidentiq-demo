@@ -5,7 +5,7 @@ import os
 from datetime import datetime
 from urllib.request import Request, urlopen
 
-VERSION = "demo-1"
+VERSION = "demo-2"
 REVIEW = "Needs Human Review"
 POLICY = {
     "Logging": "Description should explain the issue and include evidence when required.",
@@ -42,12 +42,16 @@ def read_batch(stream, month, service):
     required = {"id", "service", "opened_at", "audit_at"}
     if not reader.fieldnames or not required.issubset(reader.fieldnames):
         raise ValueError("CSV requires id, service, opened_at and audit_at columns.")
+    if len(set(reader.fieldnames)) != len(reader.fieldnames):
+        raise ValueError("CSV headers must be unique.")
     batch = []
     seen = set()
     for row in reader:
         if None in row:
             raise ValueError("A CSV row has more values than its header.")
         row = {key: (value or "").strip() for key, value in row.items()}
+        if any(any(ord(char) < 32 and char not in "\t\r\n" for char in value) for value in row.values()):
+            raise ValueError("The CSV contains an unsupported control character.")
         if service and row["service"].casefold() != service.casefold():
             continue
         if month and not row["opened_at"].startswith(month + "-"):
