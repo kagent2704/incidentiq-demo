@@ -1,0 +1,176 @@
+[
+  {
+    "id": "network-overview",
+    "file": "sample.csv",
+    "question": "What needs attention in Network Ops?",
+    "expected": [
+      [
+        "INC-1002",
+        "Response SLA breached",
+        "Elapsed 3 h"
+      ],
+      [
+        "INC-1002",
+        "Resolution SLA breached",
+        "Elapsed 144 h"
+      ],
+      [
+        "INC-1003",
+        "Resolution SLA breached",
+        "Target 72 h"
+      ],
+      [
+        "INC-1002",
+        "Repeated work notes",
+        "72 hours"
+      ],
+      [
+        "INC-1003",
+        "Repeated work notes",
+        "72 hours"
+      ]
+    ]
+  },
+  {
+    "id": "response-breach",
+    "file": "sample.csv",
+    "question": "Which first responses missed their target in Network Ops?",
+    "expected": [
+      [
+        "INC-1002",
+        "Response SLA breached",
+        "Target 1 h"
+      ]
+    ]
+  },
+  {
+    "id": "resolution-breaches",
+    "file": "synthetic_sla_breaches_and_pauses.csv",
+    "question": "Which Network Ops tickets took too long to resolve?",
+    "expected": [
+      [
+        "INC-3201",
+        "Resolution SLA breached",
+        "Elapsed 96 h"
+      ],
+      [
+        "INC-3203",
+        "Resolution SLA breached",
+        "Elapsed 84 h"
+      ]
+    ]
+  },
+  {
+    "id": "paused-clock",
+    "file": "synthetic_sla_breaches_and_pauses.csv",
+    "question": "Which Network Ops tickets met SLA after pause?",
+    "expected": [
+      [
+        "INC-3202",
+        "Resolution SLA met",
+        "Paused 80 h"
+      ]
+    ]
+  },
+  {
+    "id": "pause-still-breached",
+    "file": "synthetic_sla_breaches_and_pauses.csv",
+    "question": "Which App Support tickets breached resolution despite approved waiting time?",
+    "expected": [
+      [
+        "INC-3205",
+        "Resolution SLA breached",
+        "Paused 24 h"
+      ]
+    ]
+  },
+  {
+    "id": "ageing",
+    "file": "synthetic_ageing_and_repeat_issues.csv",
+    "question": "Which old open incidents need attention in App Support?",
+    "expected": [
+      [
+        "INC-3301",
+        "Ageing open incident",
+        "168.0 h"
+      ],
+      [
+        "INC-3302",
+        "Ageing open incident",
+        "144.0 h"
+      ]
+    ]
+  },
+  {
+    "id": "repeat-notes",
+    "file": "synthetic_ageing_and_repeat_issues.csv",
+    "question": "Where are repeated work-note issues in App Support?",
+    "expected": [
+      [
+        "INC-3301",
+        "Repeated work notes",
+        "72 hours"
+      ],
+      [
+        "INC-3302",
+        "Repeated work notes",
+        "72 hours"
+      ]
+    ]
+  },
+  {
+    "id": "at-risk",
+    "file": "synthetic_ageing_and_repeat_issues.csv",
+    "question": "Which App Support resolution deadlines are at risk?",
+    "expected": [
+      [
+        "INC-3302",
+        "Resolution SLA at risk",
+        "Target 168 h"
+      ]
+    ]
+  },
+  {
+    "id": "unknown-clock",
+    "file": "synthetic_missing_and_conflicting_evidence.csv",
+    "question": "What conflicting resolution SLA evidence needs attention in Identity?",
+    "expected": [
+      [
+        "INC-3402",
+        "Resolution SLA unknown",
+        "conflicts with elapsed time"
+      ]
+    ]
+  },
+  {
+    "id": "fresh-batch",
+    "file": "challenge.csv",
+    "question": "What needs attention in Network Ops?",
+    "expected": [
+      [
+        "INC-2002",
+        "Response SLA breached",
+        "Target 1 h"
+      ],
+      [
+        "INC-2002",
+        "Resolution SLA met",
+        "Paused 80 h"
+      ]
+    ]
+  },
+  {
+    "id": "clean-queue",
+    "file": "synthetic_healthy_baseline.csv",
+    "question": "What needs attention in Network Ops?",
+    "expected": [],
+    "abstain": "No attention items"
+  },
+  {
+    "id": "unknown-queue",
+    "file": "sample.csv",
+    "question": "What needs attention in Finance Ops?",
+    "expected": [],
+    "abstain": "No named queue matched"
+  }
+]

@@ -8,7 +8,7 @@ from intent_model import query_topics
 from service_quality import summarize
 
 
-def investigate(audit, question):
+def investigate(audit, question, *, use_model=True):
     quality = summarize(audit)
     normalized = " ".join(question.casefold().split())
     queues = [queue for queue in quality["queues"]
@@ -89,7 +89,7 @@ def investigate(audit, question):
         "Return JSON with ids, an array of up to six evidence IDs in priority order. "
         "Prefer actual SLA breaches and cross-ticket patterns for broad attention questions.",
         {"question": question, "queue": scope, "evidence": presented}, max_tokens=96,
-    )
+    ) if use_model else {}
     by_id = {row["id"]: row for row in pool}
     ids = result.get("ids", [])
     valid = list(dict.fromkeys(i for i in ids if type(i) is int and i in by_id)) if isinstance(ids, list) else []

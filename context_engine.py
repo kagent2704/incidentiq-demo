@@ -5,6 +5,8 @@ from urllib.request import Request, urlopen
 
 from audit import REVIEW
 
+VERCEL_GATEWAY = "https://ai-gateway.vercel.sh/v1/chat/completions"
+
 FIELDS = {
     "Logging": ("issue", "description", "attachment"),
     "Category": ("issue", "description", "category"),
@@ -23,7 +25,10 @@ def model_json(system, data, max_tokens=None):
     if max_tokens is not None:
         payload["max_tokens"] = max_tokens
     headers = {"Content-Type": "application/json"}
-    if key := os.getenv("INCIDENTIQ_MODEL_KEY"):
+    key = os.getenv("INCIDENTIQ_MODEL_KEY")
+    if not key and endpoint == VERCEL_GATEWAY:
+        key = os.getenv("AI_GATEWAY_API_KEY") or os.getenv("VERCEL_OIDC_TOKEN")
+    if key:
         headers["Authorization"] = f"Bearer {key}"
     try:
         req = Request(endpoint, json.dumps(payload).encode(), headers)

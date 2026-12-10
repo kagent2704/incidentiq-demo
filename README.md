@@ -28,7 +28,7 @@ The demo runs offline with deterministic rules and keyword heuristics by default
 
 - INCIDENTIQ_MODEL_URL — a trusted OpenAI-compatible chat completions endpoint.
 - INCIDENTIQ_MODEL — the model identifier accepted by that endpoint.
-- INCIDENTIQ_MODEL_KEY — bearer token if required by the provider.
+- INCIDENTIQ_MODEL_KEY — bearer token if required by your provider. For the exact Vercel AI Gateway endpoint, the app also accepts AI_GATEWAY_API_KEY or Vercel's runtime OIDC token.
 - INCIDENTIQ_STATE_SECRET — a high-entropy signing secret required for hosted model mode. Signed audit state expires after eight hours.
 
 The model processes contextual checks in one batch. It must return a source field and a verbatim quote that can be found in the provided ticket evidence. Invalid or unavailable assessments are marked Needs Human Review. Explicit missing-field failures and timestamp rules stay deterministic. The existing local Ollama option remains available via INCIDENTIQ_OLLAMA_MODEL when no chat endpoint is configured.
@@ -66,3 +66,20 @@ python app.py
 ```
 
 The model runner listens only on localhost. Vercel uses the same investigation integration with a separately configured OpenAI-compatible endpoint. The hosted investigation can rank evidence with the built-in TF-IDF model without an external endpoint.
+
+## Auditor-question benchmark
+
+[The benchmark cases](auditor_questions.json) cover six synthetic CSVs. Each positive case specifies the ticket ID, finding or SLA status, and the evidence that must appear beside it. The clean and unknown queue cases check that the agent returns no cards. These are demo regression cases, not a production accuracy estimate.
+
+Back-to-back comparison uses identical rule-generated audits and only changes the investigation ranking step:
+
+```powershell
+python benchmark_investigation.py --mode ranker
+python benchmark_investigation.py --mode both
+```
+
+Set the model endpoint and credentials before running both modes. The runner reports completed cases, citation recall in the first six cards, first relevant card, latency, and how often the model actually ran. A fallback does not count as an LLM-backed answer.
+
+### Vercel AI Gateway configuration
+
+Start with a Preview deployment. Set INCIDENTIQ_MODEL_URL to https://ai-gateway.vercel.sh/v1/chat/completions and INCIDENTIQ_MODEL to an approved Gateway model ID that supports JSON output. Use Vercel runtime OIDC or a Gateway API key stored as a sensitive environment variable. Set INCIDENTIQ_STATE_SECRET to a separately generated random signing secret if you also want model-assisted ticket checks. Redeploy after saving the variables. Keep the benchmark on synthetic data.
