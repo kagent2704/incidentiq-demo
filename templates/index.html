@@ -13,7 +13,7 @@
 button,.button{display:inline-block;background:var(--blue);color:#fff;border:0;border-radius:8px;padding:10px 15px;font-weight:650;text-decoration:none;cursor:pointer}.hero button{background:#fff;color:#233e8b}.secondary{background:#e8eeff;color:#213e9b}button:hover,.button:hover{filter:brightness(.94)}input,select{display:block;width:100%;border:1px solid #a7b5ca;border-radius:7px;padding:8px;color:var(--ink);background:white;margin-top:5px}label{display:block;font-weight:600}.notice{background:#fff3d9;border:1px solid #dcc38c;padding:13px;border-radius:8px;margin-bottom:16px}
 .toolbar{position:sticky;bottom:10px;background:#172740;color:white;padding:12px 14px;border-radius:11px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;box-shadow:0 8px 20px #17274033;margin-top:15px}.toolbar .button{background:#dce8ff;color:#183b91}.toolbar span{margin-left:auto}
 details{margin:10px 0}summary{cursor:pointer;font-weight:700;padding:15px 19px}summary .summary-meta{color:var(--muted);font-weight:500;margin-left:8px;font-size:13px}.finding{padding:16px 19px;border-top:1px solid var(--line);overflow-wrap:anywhere}.finding h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.finding p{margin:8px 0}.evidence{background:#f2f5fb;border-radius:7px;padding:10px 12px}.pill{display:inline-block;background:#dcf2e8;color:#174e3a;border-radius:20px;padding:4px 9px;font-size:12px;font-weight:650}.fail{background:#ffe4df;color:#822c20}.uncertain{background:#fff0ce;color:#654605}.finding .action{color:#214397}.filters{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.filters label{font-size:13px}.filters select{width:auto}.results-heading{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}.results-heading h2{margin:0}[hidden]{display:none!important}
- .table-wrap{overflow:auto;margin-top:14px}table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}th{background:#f1f4fb;color:#34445e;white-space:nowrap}td a,.panel p a{color:#214397}.panel p+p{margin-top:8px}.section-nav{margin:16px 0;display:flex;gap:14px;flex-wrap:wrap;color:#214397}.source-links{margin-top:12px;display:flex;gap:16px;flex-wrap:wrap;color:#214397}.upload-check{display:flex;gap:8px;align-items:center;margin:12px 0}.upload-check input{width:auto;margin:0}#findings details{scroll-margin-top:12px}.ageing-list{margin-top:8px}
+ .table-wrap{overflow:auto;margin-top:14px}table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}th{background:#f1f4fb;color:#34445e;white-space:nowrap}td a,.panel p a{color:#214397}.panel p+p{margin-top:8px}.section-nav{margin:16px 0;display:flex;gap:14px;flex-wrap:wrap;color:#214397}.source-links{margin-top:12px;display:flex;gap:16px;flex-wrap:wrap;color:#214397}.upload-check{display:flex;gap:8px;align-items:center;margin:12px 0}.upload-check input{width:auto;margin:0}#findings details{scroll-margin-top:12px}.ageing-list{margin-top:8px}#investigation form{margin:14px 0;display:grid;gap:8px}#investigation input{margin:0}#investigation button{justify-self:start}.investigation-card{padding:12px 0;border-top:1px solid var(--line);margin-top:12px}.investigation-card li{margin-bottom:8px}.investigation-card a{color:#214397}
 @media(max-width:800px){.app{grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto;flex-direction:row;justify-content:space-between;align-items:center;padding:13px 16px;gap:10px}nav{display:flex;gap:5px}.navitem{margin:0;padding:7px}.sidebar-note,.navlabel{display:none}.topbar{height:50px}.brand{font-size:19px}}@media(max-width:480px){.topbar .mode{display:none}.mark{width:28px;height:28px}.navitem{font-size:13px}.toolbar span{margin-left:0}}
 </style>
 </head>
@@ -54,12 +54,23 @@ details{margin:10px 0}summary{cursor:pointer;font-weight:700;padding:15px 19px}s
 {% else %}
 <h1>Service audit results</h1>
 <p class="muted">{{ audit.source }} · {{ audit.count }} incidents · Policy {{ audit.version }} · {{ audit.model }}{% if audit.month %} · {{ audit.month }}{% endif %}{% if audit.service %} · {{ audit.service }}{% endif %}</p>
-<nav class="section-nav" aria-label="Audit sections"><a href="#service-overview">Service overview</a><a href="#queues">Queues</a><a href="#findings">Ticket review</a></nav>
+<nav class="section-nav" aria-label="Audit sections"><a href="#investigation">Investigation</a><a href="#service-overview">Service overview</a><a href="#queues">Queues</a><a href="#findings">Ticket review</a></nav>
 <div class="stats">
 {% for status in ['Pass', 'Fail', 'Needs Human Review', 'Rejected'] %}
 <div class="stat">{{ status }}<b>{{ counts[status] }}</b></div>
 {% endfor %}
 </div>
+<section class="panel" id="investigation">
+<h2>Investigate this audit</h2>
+<p class="muted">Ask about a queue, SLA exceptions, ageing tickets, or repeated quality findings.</p>
+<form id="investigation-form" action="{{ url_for('investigate_route', audit_id=audit_id) }}">
+<label for="investigation-question">Your question</label>
+<input id="investigation-question" name="question" maxlength="400" required value="What needs attention in Network Ops?">
+<button>Investigate</button>
+</form>
+<div id="investigation-result" aria-live="polite"></div>
+<noscript><p>Enable JavaScript to run an investigation from this page.</p></noscript>
+</section>
 <section class="panel" id="service-overview">
 <h2>{{ 'Draft service review' if pending else 'Service review' }}</h2>
 <p><strong>{{ quality.confirmed }} confirmed non-conformities</strong> · {{ pending }} awaiting review · {{ quality.ageing|length }} ageing open incidents</p>
@@ -131,11 +142,53 @@ details{margin:10px 0}summary{cursor:pointer;font-weight:700;padding:15px 19px}s
 {% endif %}
 </main></div></div>
 <script>
+const investigationForm = document.querySelector("#investigation-form");
+investigationForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const output = document.querySelector("#investigation-result");
+  const button = investigationForm.querySelector("button");
+  const body = new URLSearchParams(new FormData(investigationForm));
+  const append = (parent, tag, value) => {
+    const element = document.createElement(tag);
+    element.textContent = value;
+    parent.append(element);
+    return element;
+  };
+  for (const name of ["saved", "state"]) {
+    const field = document.querySelector(`input[name="${name}"]`);
+    if (field) body.set(name, field.value);
+  }
+  button.disabled = true;
+  output.textContent = "Checking ticket and SLA evidence…";
+  try {
+    const response = await fetch(investigationForm.action, { method: "POST", body });
+    const result = await response.json();
+    output.replaceChildren();
+    append(output, "p", result.mode ? `${result.mode} · ${result.message}` : result.message);
+    for (const card of result.cards || []) {
+      const article = append(output, "article", "");
+      article.className = "investigation-card";
+      append(article, "h3", card.title);
+      append(article, "p", card.action);
+      const list = append(article, "ul", "");
+      for (const source of card.sources) {
+        const item = append(list, "li", "");
+        const link = append(item, "a", source.ticket);
+        link.href = "#ticket-" + encodeURIComponent(source.ticket);
+        item.append(document.createTextNode(" — " + source.text));
+      }
+    }
+  } catch {
+    output.textContent = "The investigation could not be completed. Try again or rerun the audit.";
+  } finally {
+    button.disabled = false;
+  }
+});
 const filter = document.querySelector("#result-filter");
 document.addEventListener("click", (event) => {
   const link = event.target.closest('a[href^="#ticket-"]');
   if (!link) return;
-  const ticket = document.getElementById(link.getAttribute("href").slice(1));
+  const ticket = document.getElementById(decodeURIComponent(link.hash.slice(1)));
   if (!ticket) return;
   if (filter?.value) {
     filter.value = "";

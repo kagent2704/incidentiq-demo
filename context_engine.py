@@ -12,6 +12,29 @@ FIELDS = {
 }
 
 
+def model_json(system, data, max_tokens=None):
+    endpoint = os.getenv("INCIDENTIQ_MODEL_URL")
+    model = os.getenv("INCIDENTIQ_MODEL")
+    if not endpoint or not model:
+        return {}
+    payload = {"model": model, "response_format": {"type": "json_object"}, "temperature": 0,
+               "messages": [{"role": "system", "content": system},
+                            {"role": "user", "content": json.dumps(data)}]}
+    if max_tokens is not None:
+        payload["max_tokens"] = max_tokens
+    headers = {"Content-Type": "application/json"}
+    if key := os.getenv("INCIDENTIQ_MODEL_KEY"):
+        headers["Authorization"] = f"Bearer {key}"
+    try:
+        req = Request(endpoint, json.dumps(payload).encode(), headers)
+        with urlopen(req, timeout=20) as response:
+            raw = json.load(response)
+        content = json.loads(raw["choices"][0]["message"]["content"])
+        return content if isinstance(content, dict) else {}
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        return {}
+
+
 def contextualize(tickets, findings):
     endpoint = os.getenv("INCIDENTIQ_MODEL_URL")
     model = os.getenv("INCIDENTIQ_MODEL")
@@ -40,24 +63,9 @@ def contextualize(tickets, findings):
                "Use a verbatim nonempty quote from the named field. Use Needs Human Review when "
                "evidence is missing, contradictory or ambiguous. Compare categories Network, Access "
                "and Application using the actual issue. Return one JSON object with a results array.")
-    payload = {"model": model, "response_format": {"type": "json_object"}, "messages": [
-        {"role": "system", "content": message},
-        {"role": "user", "content": json.dumps(candidates)},
-    ]}
-    headers = {"Content-Type": "application/json"}
-    if key := os.getenv("INCIDENTIQ_MODEL_KEY"):
-        headers["Authorization"] = f"Bearer {key}"
-    results = {}
-    try:
-        req = Request(endpoint, json.dumps(payload).encode(), headers)
-        with urlopen(req, timeout=20) as response:
-            raw = json.load(response)
-        entries = json.loads(raw["choices"][0]["message"]["content"])["results"]
-        for entry in entries:
-            if isinstance(entry, dict) and type(entry.get("id")) is int:
-                results[entry["id"]] = entry
-    except (OSError, ValueError, KeyError, IndexError, TypeError):
-        pass
+    entries = model_json(message, candidates).get("results", [])
+    results = {entry["id"]: entry for entry in entries
+               if isinstance(entry, dict) and type(entry.get("id")) is int} if isinstance(entries, list) else {}
     validated = 0
     for candidate in candidates:
         finding = findings[candidate["id"]]

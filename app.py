@@ -17,6 +17,7 @@ from openpyxl.utils import get_column_letter
 
 from audit import REVIEW, VERSION, evaluate, read_batch
 from context_engine import contextualize
+from investigation import investigate
 from service_quality import SLA_STATES, incident_metrics, summarize
 
 ROOT = Path(__file__).resolve().parent
@@ -137,6 +138,22 @@ def dashboard(audit_id, audit, saved=None, state=None):
     pending = sum(f["suggested"] != "Pass" and "final" not in f for f in audit["findings"])
     return render_template("index.html", audit=audit, audit_id=audit_id, counts=counts,
                            pending=pending, saved=saved or {}, state=state or {}, quality=summarize(audit))
+
+
+@app.post("/audit/<audit_id>/investigate")
+def investigate_route(audit_id):
+    question = request.form.get("question", "").strip()
+    if not question or len(question) > 400:
+        return {"message": "Enter a question of 1 to 400 characters."}, 400
+    if HOSTED:
+        if audit_id != "sample":
+            abort(404)
+        audit = restore_hosted_audit(parse_object("state"))
+        apply_decisions(audit, parse_object("saved"))
+    else:
+        with closing(connect()) as db:
+            audit = load(db, audit_id)
+    return investigate(audit, question)
 
 
 @app.post("/audit/<audit_id>/review")

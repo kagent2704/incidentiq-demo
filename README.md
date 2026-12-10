@@ -45,3 +45,24 @@ Import the repository using the Flask preset and root app.py entrypoint. The hos
 | [SLA breaches and pauses](synthetic_sla_breaches_and_pauses.csv) | 2026-10 | Retail Operations | Actual breaches and incidents that met SLA after approved wait time. |
 | [Ageing and repeat issues](synthetic_ageing_and_repeat_issues.csv) | 2026-11 | Workplace Support | Open queue backlog, an at-risk resolution SLA, and recurring work-note gaps. |
 | [Missing and conflicting evidence](synthetic_missing_and_conflicting_evidence.csv) | 2026-12 | Corporate IT | Missing history, a clock export contradiction, and findings that require review. |
+
+## Investigate an audit
+
+Run a batch and open **Investigate this audit**. Try “What needs attention in Network Ops?”, “Which Network Ops resolution SLAs breached?”, or “Show repeated work-note issues.” The workspace derives findings and SLA numbers from the current batch and applies any saved reviewer decisions. Each result links to its ticket. With a model endpoint configured, the model prioritizes evidence IDs, and the application renders the corresponding verified facts. If the model is unavailable or returns invalid IDs, the app ranks the evidence locally.
+
+### Run the contextual model locally
+
+The optional Python model runner uses a Qwen2.5 Instruct GGUF file. Install its dependencies in a fresh Python virtual environment, then run these in two PowerShell windows from the repo:
+
+```powershell
+python -m pip install torch transformers gguf
+python local_model.py "C:/path/to/qwen2.5-0.5b-instruct-q4_k_m.gguf"
+```
+
+```powershell
+$env:INCIDENTIQ_MODEL_URL = "http://127.0.0.1:8068/v1/chat/completions"
+$env:INCIDENTIQ_MODEL = "incidentiq-qwen"
+python app.py
+```
+
+The model runner listens only on localhost. Vercel uses the same investigation integration with a separately configured OpenAI-compatible endpoint. Hosting can use the deterministic investigation without a model endpoint.
