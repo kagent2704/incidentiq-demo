@@ -22,6 +22,7 @@ details{margin:10px 0}summary{cursor:pointer;font-weight:700;padding:15px 19px}s
 <aside>
 <a class="brand" href="{{ url_for('home') }}"><span class="mark" aria-hidden="true">✓</span> IncidentIQ</a>
 <nav aria-label="Workspace"><p class="navlabel">Workspace</p>
+<a class="navitem" href="{{ url_for('browser_benchmark') }}">Benchmark</a>
 <a class="navitem" href="{{ url_for('home') }}" {% if not audit %}aria-current="page"{% endif %}>New audit</a>
 {% if audit %}<a class="navitem" href="#findings" aria-current="page">Audit results</a>{% endif %}
 </nav>
@@ -66,6 +67,12 @@ details{margin:10px 0}summary{cursor:pointer;font-weight:700;padding:15px 19px}s
 <form id="investigation-form" action="{{ url_for('investigate_route', audit_id=audit_id) }}">
 <label for="investigation-question">Your question</label>
 <input id="investigation-question" name="question" maxlength="400" required value="What needs attention in Network Ops?">
+<label for="investigation-engine">Investigation engine</label>
+<select id="investigation-engine" name="engine">
+<option value="ranker">Current ranker</option>
+<option value="browser">Qwen2.5 local model (469 MB first download)</option>
+{% if gateway_configured %}<option value="default">Configured server model</option>{% endif %}
+</select>
 <button>Investigate</button>
 </form>
 <div id="investigation-result" aria-live="polite"></div>
@@ -162,8 +169,24 @@ investigationForm?.addEventListener("submit", async (event) => {
   output.textContent = "Checking ticket and SLA evidence…";
   try {
     const response = await fetch(investigationForm.action, { method: "POST", body });
-    const result = await response.json();
+    let result = await response.json();
+    let fallback = false;
+    if (response.ok && result.model_prompt) {
+      try {
+        const { rankInBrowser } = await import({{ url_for('static', filename='browser_model.js')|tojson }});
+        const modelResult = await rankInBrowser(result.model_prompt, status => { output.textContent = status; });
+        body.set("engine", "browser-result");
+        body.set("model_result", JSON.stringify(modelResult));
+        const rankedResponse = await fetch(investigationForm.action, { method: "POST", body });
+        if (!rankedResponse.ok) throw new Error("Model result could not be validated");
+        result = await rankedResponse.json();
+        fallback = result.mode !== "Browser model prioritization";
+      } catch {
+        fallback = true;
+      }
+    }
     output.replaceChildren();
+    if (fallback) append(output, "p", "The browser model could not return a validated ranking. Showing the current ranker.");
     append(output, "p", result.mode ? `${result.mode} · ${result.message}` : result.message);
     for (const card of result.cards || []) {
       const article = append(output, "article", "");

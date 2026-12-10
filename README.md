@@ -83,3 +83,9 @@ Set the model endpoint and credentials before running both modes. The runner rep
 ### Vercel AI Gateway configuration
 
 Start with a Preview deployment. Set INCIDENTIQ_MODEL_URL to https://ai-gateway.vercel.sh/v1/chat/completions and INCIDENTIQ_MODEL to an approved Gateway model ID that supports JSON output. Use Vercel runtime OIDC or a Gateway API key stored as a sensitive environment variable. Set INCIDENTIQ_STATE_SECRET to a separately generated random signing secret if you also want model-assisted ticket checks. Redeploy after saving the variables. Keep the benchmark on synthetic data.
+
+### Browser model without Gateway
+
+In the investigation panel, choose **Qwen2.5 local model**. The first browser run downloads the approximately 469 MB Qwen2.5-0.5B-Instruct Q4_K_M model and the pinned wllama runtime. Inference runs in the browser. IncidentIQ validates the selected evidence IDs before rendering ticket citations and falls back to the current ranker if the browser engine or its output is unavailable. This mode ranks investigation evidence; the underlying seven ticket checks retain their existing configuration.
+
+To reproduce the comparison with the same model weights, run a local llama.cpp server with the Qwen GGUF and use its loopback chat completions endpoint with `python benchmark_investigation.py --mode both`. The benchmark uses the same structured evidence contract and excludes model download time.

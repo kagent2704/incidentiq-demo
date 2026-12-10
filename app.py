@@ -42,7 +42,7 @@ def load(db, audit_id):
 
 @app.context_processor
 def deployment_context():
-    return {"hosted": HOSTED}
+    return {"hosted": HOSTED, "gateway_configured": bool(os.getenv("INCIDENTIQ_MODEL_URL") and os.getenv("INCIDENTIQ_MODEL"))}
 
 
 def sample_text():
@@ -69,6 +69,14 @@ def signer():
     return URLSafeTimedSerializer(secret, salt="incidentiq-audit") if secret else None
 
 
+@app.after_request
+def enable_browser_inference(response):
+    if response.mimetype == "text/html":
+        response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+        response.headers["Cross-Origin-Embedder-Policy"] = "require-corp"
+    return response
+
+
 @app.get("/")
 def home():
     return render_template("index.html")
@@ -82,6 +90,32 @@ def sample_csv():
 @app.get("/challenge.csv")
 def challenge_csv():
     return send_file(ROOT / "challenge.csv", as_attachment=True, download_name="IncidentIQ_Synthetic_Challenge.csv")
+
+
+def benchmark_cases():
+    return json.loads((ROOT / "auditor_questions.json").read_text(encoding="utf-8"))
+
+
+def benchmark_audit(case):
+    with (ROOT / case["file"]).open(encoding="utf-8-sig", newline="") as stream:
+        tickets = read_batch(stream, "", "")
+    return new_audit(tickets, case["file"], use_model=False)
+
+
+@app.route("/benchmark", methods=["GET", "POST"])
+def browser_benchmark():
+    cases = benchmark_cases()
+    if request.method == "POST":
+        body = request.get_json()
+        if not isinstance(body, dict) or not isinstance(body.get("ranking"), dict):
+            abort(400)
+        case = next((item for item in cases if item["id"] == body.get("case")), None)
+        if case is None:
+            abort(404)
+        return investigate(benchmark_audit(case), case["question"], use_model=False, browser_result=body["ranking"])
+    for case in cases:
+        case["baseline"] = investigate(benchmark_audit(case), case["question"], use_model=False, prepare_browser=True)
+    return render_template("benchmark.html", cases=cases)
 
 
 @app.post("/run")
@@ -153,7 +187,10 @@ def investigate_route(audit_id):
     else:
         with closing(connect()) as db:
             audit = load(db, audit_id)
-    return investigate(audit, question)
+    engine = request.form.get("engine", "default")
+    return investigate(audit, question, use_model=engine == "default",
+                       prepare_browser=engine == "browser",
+                       browser_result=parse_object("model_result") if engine == "browser-result" else None)
 
 
 @app.post("/audit/<audit_id>/review")
