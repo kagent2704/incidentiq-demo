@@ -42,7 +42,7 @@ def load(db, audit_id):
 
 @app.context_processor
 def deployment_context():
-    return {"hosted": HOSTED}
+    return {"hosted": HOSTED, "gateway_configured": bool(os.getenv("INCIDENTIQ_MODEL_URL") and os.getenv("INCIDENTIQ_MODEL"))}
 
 
 def sample_text():
@@ -153,7 +153,10 @@ def investigate_route(audit_id):
     else:
         with closing(connect()) as db:
             audit = load(db, audit_id)
-    return investigate(audit, question)
+    engine = request.form.get("engine", "default")
+    return investigate(audit, question, use_model=engine == "default",
+                       prepare_browser=engine == "browser",
+                       browser_result=parse_object("model_result") if engine == "browser-result" else None)
 
 
 @app.post("/audit/<audit_id>/review")

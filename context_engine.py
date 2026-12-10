@@ -14,7 +14,7 @@ FIELDS = {
 }
 
 
-def model_json(system, data, max_tokens=None):
+def model_json(system, data, max_tokens=None, schema=None):
     endpoint = os.getenv("INCIDENTIQ_MODEL_URL")
     model = os.getenv("INCIDENTIQ_MODEL")
     if not endpoint or not model:
@@ -22,6 +22,10 @@ def model_json(system, data, max_tokens=None):
     payload = {"model": model, "response_format": {"type": "json_object"}, "temperature": 0,
                "messages": [{"role": "system", "content": system},
                             {"role": "user", "content": json.dumps(data)}]}
+    if schema is not None:
+        payload["response_format"] = {
+            "type": "json_schema", "json_schema": {"name": "evidence_ranking", "strict": True, "schema": schema}
+        }
     if max_tokens is not None:
         payload["max_tokens"] = max_tokens
     headers = {"Content-Type": "application/json"}
