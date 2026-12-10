@@ -48,7 +48,7 @@ Import the repository using the Flask preset and root app.py entrypoint. The hos
 
 ## Investigate an audit
 
-Run a batch and open **Investigate this audit**. Try “What needs attention in Network Ops?”, “Which Network Ops resolution SLAs breached?”, or “Show repeated work-note issues.” The workspace derives findings and SLA numbers from the current batch and applies any saved reviewer decisions. Each result links to its ticket. With a model endpoint configured, the model prioritizes evidence IDs, and the application renders the corresponding verified facts. If the model is unavailable or returns invalid IDs, the app ranks the evidence locally.
+Run a batch and open **Investigate this audit**. Try “What needs attention in Network Ops?”, “Which Network Ops resolution SLAs breached?”, or “Show repeated work-note issues.” The workspace derives findings and SLA numbers from the current batch and applies any saved reviewer decisions. Each result links to its ticket. With a model endpoint configured, the model prioritizes evidence IDs, and the application renders the corresponding verified facts. If the model is unavailable or returns invalid IDs, a small TF-IDF model matches the question to labeled audit intents and ranks evidence using those intents and verified severity.
 
 ### Run the contextual model locally
 
@@ -65,4 +65,4 @@ $env:INCIDENTIQ_MODEL = "incidentiq-qwen"
 python app.py
 ```
 
-The model runner listens only on localhost. Vercel uses the same investigation integration with a separately configured OpenAI-compatible endpoint. Hosting can use the deterministic investigation without a model endpoint.
+The model runner listens only on localhost. Vercel uses the same investigation integration with a separately configured OpenAI-compatible endpoint. The hosted investigation can rank evidence with the built-in TF-IDF model without an external endpoint.

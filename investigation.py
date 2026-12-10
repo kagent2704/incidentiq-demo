@@ -4,6 +4,7 @@ from collections import defaultdict
 
 from audit import REVIEW
 from context_engine import model_json
+from intent_model import query_topics
 from service_quality import summarize
 
 
@@ -71,10 +72,7 @@ def investigate(audit, question):
         return {"message": f"No attention items were found in {scope or 'this audit'}.",
                 "cards": [], "mode": "Audit evidence"}
 
-    terms = {"response": "response", "resolution": "resolution", "breach": "sla",
-             "pause": "pause", "ageing": "backlog", "backlog": "backlog", "work note": "quality",
-             "quality": "quality", "repeat": "quality"}
-    topics = {topic for word, topic in terms.items() if word in normalized}
+    topics = query_topics(normalized)
 
     def rank(card):
         matched = (card["topic"] in topics or ("sla" in topics and card["topic"] in {"resolution", "response"})
@@ -105,4 +103,4 @@ def investigate(audit, question):
     return {"message": f"Investigated {len(selected)} tickets in {scope}. "
                        f"Recorded SLA breaches: {response_due} response and {resolution_due} resolution. "
                        "These records show exceptions and patterns. Confirm causes with the timeline and queue owner.",
-            "cards": selected_cards[:6], "mode": "Model-assisted prioritization" if valid else "Evidence ranking"}
+            "cards": selected_cards[:6], "mode": "Model-assisted prioritization" if valid else "ML evidence ranking"}
