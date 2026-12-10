@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IncidentIQ Browser Benchmark</title>
+<style>
+body{font:1rem system-ui,sans-serif;max-width:72rem;margin:2rem auto;padding:0 1rem;color:#172740;background:#f5f7fb}
+table{width:100%;border-collapse:collapse;background:white}th,td{text-align:left;border-bottom:1px solid #d7dfeb;padding:.65rem}
+button{background:#2852ce;color:white;padding:.65rem 1rem;border:0;border-radius:.45rem;font:inherit}
+section{overflow:auto}p{line-height:1.5}
+</style></head>
+<body>
+<a href="{{ url_for('home') }}">IncidentIQ</a>
+<h1>Browser model benchmark</h1>
+<p>Compare the current ranker and Qwen2.5 on 12 synthetic auditor questions. The first browser run downloads model weights.</p>
+<button id="run" type="button">Run 12 questions</button>
+<p id="status" role="status"></p>
+<section><table><thead><tr><th scope="col">Question</th><th scope="col">Current ranker</th><th scope="col">Browser Qwen</th><th scope="col">Model used</th></tr></thead><tbody id="results"></tbody></table></section>
+<script id="cases" type="application/json">{{ cases|tojson }}</script>
+<script type="module" src="{{ url_for('static', filename='browser_benchmark.js') }}"></script>
+</body></html>

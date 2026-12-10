@@ -22,6 +22,7 @@ details{margin:10px 0}summary{cursor:pointer;font-weight:700;padding:15px 19px}s
 <aside>
 <a class="brand" href="{{ url_for('home') }}"><span class="mark" aria-hidden="true">✓</span> IncidentIQ</a>
 <nav aria-label="Workspace"><p class="navlabel">Workspace</p>
+<a class="navitem" href="{{ url_for('browser_benchmark') }}">Benchmark</a>
 <a class="navitem" href="{{ url_for('home') }}" {% if not audit %}aria-current="page"{% endif %}>New audit</a>
 {% if audit %}<a class="navitem" href="#findings" aria-current="page">Audit results</a>{% endif %}
 </nav>
