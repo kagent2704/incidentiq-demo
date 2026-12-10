@@ -37,10 +37,16 @@ ws ::= [ \t\r\n]*`;
   const input = {...prompt.input, evidence: prompt.input.evidence.map(card => ({
     id: card.id, title: card.title, evidence: card.evidence[0]?.slice(0, 120) || "",
   }))};
-  const answer = await model.createChatCompletion([
-    { role: "system", content: prompt.system },
-    { role: "user", content: JSON.stringify(input) },
-  ], { nPredict: 48, abortSignal: AbortSignal.timeout(120000), sampling: { temp: 0, grammar } });
+  const evidence = JSON.stringify(input).replaceAll("<", "\\u003c");
+  const text = `<|im_start|>system\n${prompt.system}<|im_end|>\n<|im_start|>user\n${evidence}<|im_end|>\n<|im_start|>assistant\n`;
+  const signal = AbortSignal.timeout(90000);
+  const timeout = new Promise((_, reject) => {
+    signal.addEventListener("abort", () => reject(new Error("Browser inference timed out")), { once: true });
+  });
+  const answer = await Promise.race([
+    model.createCompletion(text, { nPredict: 48, abortSignal: signal, sampling: { temp: 0, grammar } }),
+    timeout,
+  ]);
   const json = answer.trim().match(/\{[^{}]*\}/s);
   const ranking = json && JSON.parse(json[0]);
   if (!Array.isArray(ranking?.ids)) throw new Error("No evidence IDs in model output");
