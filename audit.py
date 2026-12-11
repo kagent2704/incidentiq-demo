@@ -37,7 +37,7 @@ def timestamp(value):
     return datetime.strptime(value, "%Y-%m-%dT%H:%M")
 
 
-def read_batch(stream, month, service):
+def read_batch(stream, month, service, limit=30):
     reader = csv.DictReader(stream)
     required = {"id", "service", "opened_at", "audit_at"}
     if not reader.fieldnames or not required.issubset(reader.fieldnames):
@@ -60,8 +60,8 @@ def read_batch(stream, month, service):
             raise ValueError("Incident IDs must be present and unique in the selected batch.")
         batch.append(row)
         seen.add(row["id"])
-        if len(batch) > 30:
-            raise ValueError("Select up to 30 incidents per demo audit.")
+        if len(batch) > limit:
+            raise ValueError(f"Select up to {limit:,} matching incidents per audit.")
     if not batch:
         raise ValueError("No incidents match the selected filters.")
     return batch

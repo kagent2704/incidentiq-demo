@@ -16,13 +16,14 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from audit import REVIEW, VERSION, evaluate, read_batch
+from audit_plan import DEMO_SIZE, MAX_POPULATION, demo_population, outstanding, selection_plan
 from context_engine import contextualize
 from investigation import investigate
 from service_quality import SLA_STATES, incident_metrics, summarize
 
 ROOT = Path(__file__).resolve().parent
 app = Flask(__name__)
-app.config.update(MAX_CONTENT_LENGTH=512 * 1024, MAX_FORM_MEMORY_SIZE=512 * 1024, DATABASE=ROOT / "incidentiq.db")
+app.config.update(MAX_CONTENT_LENGTH=10 * 1024 * 1024, MAX_FORM_MEMORY_SIZE=512 * 1024, DATABASE=ROOT / "incidentiq.db")
 HOSTED = os.getenv("VERCEL") == "1"
 DECISIONS = {"Approve", "Reject", "Pass", "Fail", REVIEW, "Approve action"}
 
@@ -79,7 +80,73 @@ def enable_browser_inference(response):
 
 @app.get("/")
 def home():
+    return render_template("quality_home.html", demo_size=DEMO_SIZE)
+
+
+@app.get("/workspace")
+def workspace():
     return render_template("index.html")
+
+
+def audit_budget(source):
+    sample = int(source.get("sample_size", 12))
+    exceptions = int(source.get("exception_size", 12))
+    if not (1 <= sample <= 20 and 0 <= exceptions <= 20):
+        raise ValueError("Choose 1–20 sampled tickets and 0–20 targeted exceptions.")
+    return sample, exceptions
+
+
+def planned_audit(tickets, source, month, service, sample, exceptions, seed):
+    findings, coverage = selection_plan(tickets, sample, exceptions, seed)
+    return {"findings": findings, "count": len(coverage["tickets"]), "coverage": coverage,
+            "version": VERSION, "source": source, "month": month, "service": service,
+            "model": "Rules and heuristics", "ticket_reviewed": {}}
+
+
+@app.post("/quality")
+def start_quality():
+    synthetic = request.form.get("source") == "population"
+    try:
+        sample, exceptions = audit_budget(request.form)
+        month = request.form.get("month", "").strip()
+        if month:
+            datetime.strptime(month, "%Y-%m")
+        service = request.form.get("service", "").strip()[:100]
+        if synthetic:
+            tickets = demo_population(read_batch(io.StringIO(sample_text()), "", ""))
+            source = "Synthetic 3,000-incident population"
+            month, service = "", ""
+        else:
+            if HOSTED:
+                raise ValueError("The hosted population audit uses the built-in synthetic data.")
+            upload = request.files.get("file")
+            if not upload or not upload.filename.lower().endswith(".csv"):
+                raise ValueError("Choose an incident CSV.")
+            tickets = read_batch(io.StringIO(upload.read().decode("utf-8-sig")), month, service, MAX_POPULATION)
+            source = Path(upload.filename).name[:160]
+    except (ValueError, TypeError) as error:
+        return render_template("quality_home.html", demo_size=DEMO_SIZE, error=str(error)), 400
+    seed = uuid.uuid4().hex
+    audit = planned_audit(tickets, source, month, service, sample, exceptions, seed)
+    if not HOSTED and request.form.get("contextual") == "yes" and os.getenv("INCIDENTIQ_MODEL_URL") and os.getenv("INCIDENTIQ_MODEL"):
+        selected = {ticket["id"]: ticket for ticket in tickets if ticket["id"] in audit["coverage"]["tickets"]}
+        batches = []
+        for start in range(0, len(audit["findings"]), 42):
+            findings = audit["findings"][start:start + 42]
+            ids = dict.fromkeys(finding["incident"] for finding in findings)
+            batches.append(contextualize([selected[ticket] for ticket in ids], findings))
+        audit["model"] = "Contextual checks on selected tickets · " + " / ".join(batches)
+    if HOSTED:
+        return dashboard("sample", audit, state={"quality": True, "seed": seed,
+                                                "sample_size": sample, "exception_size": exceptions})
+    return save_new_audit(audit)
+
+
+def save_new_audit(audit):
+    audit_id = uuid.uuid4().hex
+    with closing(connect()) as db, db:
+        db.execute("INSERT INTO audit VALUES (?, ?)", (audit_id, json.dumps(audit)))
+    return redirect(url_for("view", audit_id=audit_id), 303)
 
 
 @app.get("/sample.csv")
@@ -149,10 +216,7 @@ def run():
             "csv": content, "source": source, "month": month, "service": service,
         }
         return dashboard("sample", audit, state=state)
-    audit_id = uuid.uuid4().hex
-    with closing(connect()) as db, db:
-        db.execute("INSERT INTO audit VALUES (?, ?)", (audit_id, json.dumps(audit)))
-    return redirect(url_for("view", audit_id=audit_id), 303)
+    return save_new_audit(audit)
 
 
 @app.get("/audit/<audit_id>")
@@ -169,9 +233,10 @@ def view(audit_id):
 
 def dashboard(audit_id, audit, saved=None, state=None):
     counts = Counter(f.get("final", f["suggested"]) for f in audit["findings"])
-    pending = sum(f["suggested"] != "Pass" and "final" not in f for f in audit["findings"])
+    pending = sum(outstanding(f) for f in audit["findings"])
+    ticket_pending = audit["count"] - len(audit["ticket_reviewed"]) if "coverage" in audit else 0
     return render_template("index.html", audit=audit, audit_id=audit_id, counts=counts,
-                           pending=pending, saved=saved or {}, state=state or {}, quality=summarize(audit))
+                           pending=pending, ticket_pending=ticket_pending, saved=saved or {}, state=state or {}, quality=summarize(audit))
 
 
 @app.post("/audit/<audit_id>/investigate")
@@ -202,7 +267,9 @@ def review(audit_id):
         audit = restore_hosted_audit(state)
         saved = parse_object("saved")
         saved.update(form_decisions(audit))
+        saved.update(form_ticket_reviews(audit))
         apply_decisions(audit, saved)
+        apply_ticket_reviews(audit, saved)
         if request.form.get("export"):
             return workbook_response(audit)
         return dashboard(audit_id, audit, saved, state)
@@ -210,6 +277,7 @@ def review(audit_id):
         db.execute("BEGIN IMMEDIATE")
         audit = load(db, audit_id)
         apply_decisions(audit, form_decisions(audit))
+        apply_ticket_reviews(audit, form_ticket_reviews(audit))
         db.execute("UPDATE audit SET data = ? WHERE id = ?", (json.dumps(audit), audit_id))
     return redirect(url_for("view", audit_id=audit_id), 303)
 
@@ -221,6 +289,14 @@ def hosted_audit():
 def restore_hosted_audit(state):
     if not state:
         return hosted_audit()
+    if state.get("quality") is True:
+        try:
+            sample, exceptions = audit_budget(state)
+            seed = uuid.UUID(hex=state["seed"]).hex
+        except (ValueError, TypeError, KeyError, AttributeError):
+            abort(400, "Invalid quality audit selection.")
+        tickets = demo_population(read_batch(io.StringIO(sample_text()), "", ""))
+        return planned_audit(tickets, "Synthetic 3,000-incident population", "", "", sample, exceptions, seed)
     if "token" in state:
         try:
             serializer = signer()
@@ -251,7 +327,24 @@ def form_decisions(audit):
                 "decision": decision,
                 "note": request.form.get(f"note-{index}", "").strip()[:1000],
             }
+    if "coverage" in audit:
+        for index, finding in enumerate(audit["findings"]):
+            if (request.form.get(f"confirm-flags-{index // 7}") == "yes" and
+                str(index) not in decisions and outstanding(finding) and finding["suggested"] == "Fail"):
+                decisions[str(index)] = {"decision": "Approve", "note": "Reviewer confirmed the flagged checks on this ticket."}
     return decisions
+
+
+def form_ticket_reviews(audit):
+    return {"ticket-" + str(index): True
+            for index, _ in enumerate(audit.get("coverage", {}).get("tickets", {}))
+            if request.form.get("ticket-" + str(index)) == "yes"}
+
+
+def apply_ticket_reviews(audit, decisions):
+    for index, ticket in enumerate(audit.get("coverage", {}).get("tickets", {})):
+        if decisions.get("ticket-" + str(index)) is True:
+            audit["ticket_reviewed"][ticket] = True
 
 
 def parse_object(field):
@@ -294,8 +387,10 @@ def report(audit_id):
 
 
 def workbook_response(audit):
-    if any(f["suggested"] != "Pass" and "final" not in f for f in audit["findings"]):
+    if any(outstanding(f) for f in audit["findings"]):
         abort(409, "Review all failed or uncertain findings before export.")
+    if "coverage" in audit and len(audit["ticket_reviewed"]) != audit["count"]:
+        abort(409, "Confirm all sampled and exception tickets before export.")
     workbook = Workbook()
     quality = summarize(audit)
     checks = workbook.active
@@ -334,7 +429,7 @@ def workbook_response(audit):
     failures = Counter(f["check"] for f in audit["findings"] if f.get("final") == "Fail")
     for finding in audit["findings"]:
         last = finding.get("reviews", [{}])[-1]
-        checks.append([finding["incident"], finding["check"], finding["suggested"], finding.get("final", "Pass"),
+        checks.append([finding["incident"], finding["check"], finding["suggested"], finding.get("final", finding["suggested"]),
                        finding["evidence"], finding["rule"], finding["reason"], last.get("note"),
                        last.get("at"), audit["version"], audit["model"]])
         if finding.get("final") == "Fail":
@@ -343,9 +438,29 @@ def workbook_response(audit):
                           "Review the recurring finding with the service team and update its checklist.")
             capa.append([finding["incident"], finding["check"], finding["evidence"], finding["rule"],
                          finding["action"], preventive if failures[finding["check"]] >= 2 else "", "Approved" if last.get("decision") == "Approve action" else "Proposed"])
-    for sheet, widths in [(checks, [17, 20, 26, 26, 58, 43, 45, 36, 28, 17, 25]),
-                          (capa, [17, 22, 58, 43, 45, 48, 15]),
-                          (service, [16, 30, 25, 76]), (sla, [17, 24, 16, 18, 18, 18, 18, 60])]:
+    worksheets = [(checks, [17, 20, 26, 26, 58, 43, 45, 36, 28, 17, 25]),
+                  (capa, [17, 22, 58, 43, 45, 48, 15])]
+    if "coverage" in audit:
+        workbook.remove(service)
+        workbook.remove(sla)
+        coverage_sheet = workbook.create_sheet("Audit Coverage")
+        coverage = audit["coverage"]
+        coverage_sheet.append(["Area", "Item", "Count or result", "Detail"])
+        for key in ("population", "flagged", "flagged_unselected", "sample", "exceptions", "seed"):
+            coverage_sheet.append(["Selection", key.title(), coverage[key], ""])
+        coverage_sheet.append(["Selection", "Human reviewed", len(audit["ticket_reviewed"]),
+                               "Screening results do not represent human approval."])
+        for queue, counts in coverage["strata"].items():
+            coverage_sheet.append(["Queue", queue, counts["screened"], f"{counts['sampled']} independently sampled"])
+        for check, counts in coverage["checks"].items():
+            for outcome, count in counts.items():
+                coverage_sheet.append(["Screening", check, count, outcome])
+        for ticket, record in coverage["tickets"].items():
+            coverage_sheet.append(["Worklist", ticket, record["lane"], record["queue"]])
+        worksheets.append((coverage_sheet, [18, 25, 36, 66]))
+    else:
+        worksheets.extend([(service, [16, 30, 25, 76]), (sla, [17, 24, 16, 18, 18, 18, 18, 60])])
+    for sheet, widths in worksheets:
         sheet.freeze_panes = "C2"
         sheet.auto_filter.ref = sheet.dimensions
         for col, width in enumerate(widths, 1):

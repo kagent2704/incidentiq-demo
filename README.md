@@ -89,3 +89,13 @@ Start with a Preview deployment. Set INCIDENTIQ_MODEL_URL to https://ai-gateway.
 In the investigation panel, choose **Qwen2.5 local model**. The first browser run downloads the approximately 469 MB Qwen2.5-0.5B-Instruct Q4_K_M model and the pinned wllama runtime. Inference runs in the browser. IncidentIQ validates the selected evidence IDs before rendering ticket citations and falls back to the current ranker if the browser engine or its output is unavailable. This mode ranks investigation evidence; the underlying seven ticket checks retain their existing configuration.
 
 To reproduce the comparison with the same model weights, run a local llama.cpp server with the Qwen GGUF and use its loopback chat completions endpoint with `python benchmark_investigation.py --mode both`. The benchmark uses the same structured evidence contract and excludes model download time.
+
+## Quality audits at volume
+
+The home page opens the quality audit workspace. In the protected hosted workspace, run the 3,000-record synthetic population. Locally, import a normalised incident CSV up to 10 MB with up to 10,000 matching tickets. The sample CSV describes the expected shape. An authorised production ServiceNow connector and client field mapping are deployment work.
+
+Set a review budget of up to 20 independently sampled tickets and up to 20 targeted exceptions. The screening stage runs the seven checks across the input population. A seed determines the order within assignment groups. The independent sample is drawn before ranking the remaining exceptions and the two worklists do not overlap. For each flag, the reviewer can inspect the rule and evidence, confirm proposed failures for one ticket together, and decide uncertain findings individually.
+
+The workbook contains Audited Incidents, CAPA Tracker and Audit Coverage. Coverage records the seed, source scope, counts per check and assignment group, tickets selected in each lane and flagged tickets outside the review set. Screening counts are provisional. The bounded worklist does not estimate population compliance.
+
+If a contextual model is configured in the local workspace, the upload form offers an opt-in model pass on the selected tickets. Screening and sampling run before any contextual model request. The previous service review workspace remains available separately.

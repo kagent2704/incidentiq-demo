@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IncidentIQ | Quality Audit</title>
+<style>
+body{margin:0;background:#f4f7fa;color:#162540;font:16px system-ui,sans-serif}header{background:#15233e;color:white;padding:18px max(5vw,20px);font-weight:700}
+main{max-width:68rem;margin:auto;padding:3rem 1.25rem}h1{margin:0;font-size:clamp(2rem,5vw,3.5rem);letter-spacing:-.035em}p{line-height:1.55}section{background:white;border:1px solid #d6dfea;border-radius:.8rem;padding:1.4rem;margin-top:1.4rem}.inputs{display:flex;flex-wrap:wrap;gap:1rem;margin:.85rem 0 1.1rem}label{font-weight:600}input{display:block;font:inherit;margin-top:.35rem;padding:.45rem;border:1px solid #7b8ca3;border-radius:.35rem;max-width:100%}input[type=number]{width:6rem}button{border:0;border-radius:.45rem;background:#2754cf;color:white;font:inherit;font-weight:650;padding:.65rem 1rem;cursor:pointer}a{color:#2946a0}.error{color:#992c2c}
+</style></head>
+<body><header>IncidentIQ</header><main>
+<h1>Incident quality audit</h1>
+<p>Screen the audit population against the seven checks and build a bounded review worklist. Review flagged exceptions and an independent sample across assignment groups.</p>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<section><h2>Practise with a synthetic population</h2>
+<p>Screen {{ "{:,}".format(demo_size) }} generated incidents and set how many tickets a reviewer should inspect.</p>
+<form method="post" action="{{ url_for('start_quality') }}">
+<div class="inputs"><label>Independent sample<input name="sample_size" type="number" min="1" max="20" value="12" required></label>
+<label>Targeted exceptions<input name="exception_size" type="number" min="0" max="20" value="12" required></label></div>
+<button name="source" value="population">Screen synthetic population</button>
+</form></section>
+{% if not hosted %}<section><h2>Screen an incident extract</h2>
+<p>Load a CSV with up to 10,000 matching records and select the human review budget. <a href="{{ url_for('sample_csv') }}">CSV format example</a></p>
+<form method="post" enctype="multipart/form-data" action="{{ url_for('start_quality') }}">
+<div class="inputs"><label>Incident CSV<input type="file" accept=".csv" name="file" required></label>
+<label>Opened month<input type="month" name="month"></label><label>Service line<input name="service" maxlength="100"></label>
+<label>Independent sample<input name="sample_size" type="number" min="1" max="20" value="12" required></label>
+<label>Targeted exceptions<input name="exception_size" type="number" min="0" max="20" value="12" required></label></div>
+{% if gateway_configured %}<label><input style="display:inline" type="checkbox" name="contextual" value="yes"> Run contextual checks on selected tickets with the configured model</label><br>{% endif %}
+<button>Screen extract</button>
+</form></section>{% endif %}
+<p><a href="{{ url_for('workspace') }}">Open the previous service review workspace</a></p>
+</main></body></html>
