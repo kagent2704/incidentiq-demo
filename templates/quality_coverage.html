@@ -1,0 +1,21 @@
+<h1>Quality audit worklist</h1>
+<p class="muted">{{ audit.source }} · Checklist {{ audit.version }}{% if audit.month %} · {{ audit.month }}{% endif %}{% if audit.service %} · {{ audit.service }}{% endif %}</p>
+<div class="stats">
+<div class="stat">Screened<b>{{ "{:,}".format(audit.coverage.population) }}</b></div>
+<div class="stat">Flagged by screening<b>{{ "{:,}".format(audit.coverage.flagged) }}</b></div>
+<div class="stat">Selected for review<b>{{ audit.count }}</b></div>
+<div class="stat">Reviewer-confirmed tickets<b>{{ audit.ticket_reviewed|length }}</b></div>
+</div>
+<section class="panel">
+<h2>How this worklist was selected</h2>
+<p><strong>{{ audit.coverage.exceptions }} targeted exceptions.</strong> Ranked by high priority, number of proposed failures and missing or uncertain evidence.</p>
+<p><strong>{{ audit.coverage.sample }} independently sampled.</strong> Drawn across assignment groups before ranking exceptions, including tickets with no flags.</p>
+<p>{{ "{:,}".format(audit.coverage.flagged_unselected) }} flagged tickets are outside this review worklist.</p>
+<p class="muted">Population screening is provisional. Worklist results describe the selected tickets. The targeted and sampled reviews do not estimate the overall failure rate.</p>
+<div class="table-wrap"><table><thead><tr><th>Assignment group</th><th>Screened</th><th>Randomly sampled</th></tr></thead>
+<tbody>{% for queue, row in audit.coverage.strata.items() %}<tr><th scope="row">{{ queue }}</th><td>{{ row.screened }}</td><td>{{ row.sampled }}</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<details class="panel"><summary>Population screening by check</summary>
+<div class="table-wrap"><table><thead><tr><th>Check</th><th>Pass signal</th><th>Failure signal</th><th>Uncertain</th><th>Not applicable</th></tr></thead>
+<tbody>{% for check, outcomes in audit.coverage.checks.items() %}<tr><th scope="row">{{ check }}</th>{% for result in ['Pass','Fail','Needs Human Review','Not applicable'] %}<td>{{ outcomes.get(result,0) }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+</details>

@@ -53,7 +53,8 @@ details{margin:10px 0}summary{cursor:pointer;font-weight:700;padding:15px 19px}s
 {% for item in ['Logging', 'Priority', 'Category', 'First assignment', 'Status', 'Work notes', 'Resolution'] %}<div>{{ item }}</div>{% endfor %}
 </div></section>
 {% else %}
-<h1>Service audit results</h1>
+{% if audit.coverage is defined %}{% include "quality_coverage.html" %}
+{% else %}<h1>Service audit results</h1>
 <p class="muted">{{ audit.source }} · {{ audit.count }} incidents · Policy {{ audit.version }} · {{ audit.model }}{% if audit.month %} · {{ audit.month }}{% endif %}{% if audit.service %} · {{ audit.service }}{% endif %}</p>
 <nav class="section-nav" aria-label="Audit sections"><a href="#investigation">Investigation</a><a href="#service-overview">Service overview</a><a href="#queues">Queues</a><a href="#findings">Ticket review</a></nav>
 <div class="stats">
@@ -108,10 +109,11 @@ details{margin:10px 0}summary{cursor:pointer;font-weight:700;padding:15px 19px}s
 </tbody></table></div></details>{% endfor %}
 {% else %}<p>This saved audit predates the queue and SLA fields. Run a new batch to populate this view.</p>{% endif %}
 </section>
+{% endif %}
 <div class="results-heading" id="findings"><h2>Review evidence by incident</h2>
 <div class="filters"><label for="result-filter">Show</label><select id="result-filter">
 <option value="">All results</option><option value="pending">Awaiting review</option>
-<option>Fail</option><option>Needs Human Review</option><option>Pass</option><option>Rejected</option>
+<option>Fail</option><option>Needs Human Review</option><option>Pass</option><option>Rejected</option>{% if audit.coverage is defined %}<option>Not applicable</option>{% endif %}
 </select></div></div>
 <p id="empty-filter" class="panel" hidden>No findings match this filter.</p>
 <form method="post" action="{{ url_for('review', audit_id=audit_id) }}">
@@ -119,12 +121,18 @@ details{margin:10px 0}summary{cursor:pointer;font-weight:700;padding:15px 19px}s
 <input type="hidden" name="state" value="{{ state|tojson|forceescape }}">{% endif %}
 {% for group in audit.findings|batch(7) %}
 {% set base = loop.index0 * 7 %}
-<details id="ticket-{{ group[0].incident }}" {% if loop.first or group|selectattr('suggested','ne','Pass')|list %}open{% endif %}>
-<summary>{{ group[0].incident }} <span class="summary-meta">{{ group|length }} checks</span></summary>
+{% set ticket_index = loop.index0 %}
+{% set record = audit.coverage.tickets[group[0].incident] if audit.coverage is defined else none %}
+<details id="ticket-{{ group[0].incident }}" {% if loop.first or (not record and group|selectattr('suggested','ne','Pass')|list) %}open{% endif %}>
+<summary>{{ group[0].incident }} <span class="summary-meta">{% if record %}{{ record.lane }} · {{ record.queue }}{% if record.high_priority %} · High priority{% endif %}{% if record.failures %} · {{ record.failures|length }} flags{% endif %}{% if record.uncertain %} · {{ record.uncertain|length }} uncertain{% endif %}{% else %}{{ group|length }} checks{% endif %}</span></summary>
+{% if record %}<div class="finding"><label class="upload-check"><input type="checkbox" name="ticket-{{ ticket_index }}" value="yes" {% if audit.ticket_reviewed.get(group[0].incident) %}checked disabled{% endif %}> I reviewed this ticket’s evidence and results</label>
+{% if group|selectattr('suggested','equalto','Fail')|rejectattr('final','defined')|list %}
+<label class="upload-check"><input type="checkbox" name="confirm-flags-{{ ticket_index }}" value="yes"> Confirm the proposed failures on this ticket. Uncertain findings still need an individual decision.</label>
+{% endif %}</div>{% endif %}
 {% for finding in group %}
 {% set idx = base + loop.index0 %}
 {% set result = finding.get('final', finding.suggested) %}
-<div class="finding" data-result="{{ result }}" data-pending="{{ 1 if finding.final is undefined and finding.suggested != 'Pass' else 0 }}">
+<div class="finding" data-result="{{ result }}" data-pending="{{ 1 if finding.final is undefined and finding.suggested not in ['Pass', 'Not applicable'] else 0 }}">
 <h3>{{ finding.check }} <span class="pill {{ 'fail' if result == 'Fail' else 'uncertain' if result == 'Needs Human Review' else '' }}">{{ result }}</span></h3>
 {% if finding.final is defined %}<p class="muted">Agent result {{ finding.suggested }} · Latest review {{ finding.reviews[-1].decision }}{% if finding.reviews[-1].note %} · {{ finding.reviews[-1].note }}{% endif %}</p>{% endif %}
 <p><strong>Criterion</strong> {{ finding.rule }}</p>
@@ -142,7 +150,7 @@ details{margin:10px 0}summary{cursor:pointer;font-weight:700;padding:15px 19px}s
 </details>
 {% endfor %}
 <div class="toolbar"><button>Save decisions</button>
-{% if pending %}<span>{{ pending }} findings awaiting review before export</span>{% else %}
+{% if pending or ticket_pending %}<span>{{ pending }} findings need decisions{% if audit.coverage is defined %} · {{ ticket_pending }} tickets need review confirmation{% endif %}</span>{% else %}
 {% if hosted %}<button class="button" name="export" value="1">Download audit workbook</button>
 {% else %}<a class="button" href="{{ url_for('report', audit_id=audit_id) }}">Download audit workbook</a>{% endif %}{% endif %}</div>
 </form>
