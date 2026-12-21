@@ -5,26 +5,26 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,t
 {% block content %}
 <a href="{{ url_for('home') }}">Back to IncidentIQ</a>
 <h1>30-day audit report</h1>
-<p>Synthetic scheduled run · {{ report.start }} to {{ report.end }} UTC (end exclusive) · Checklist {{ version }}</p>
+<p>Demo audit completed using sample incidents. Audit window starts {{ report.start }} UTC and ends just before {{ report.end }} UTC.</p>
 <section>
-<h2>Audit coverage</h2>
-<p><strong>{{ "{:,}".format(report.population) }}</strong> incidents screened, including {{ report.carryovers }} carried over from a prior window.</p>
+<h2>1. See what the audit found</h2>
+<p><strong>{{ "{:,}".format(report.population) }}</strong> sample incidents checked across seven quality rules.</p>
 <div class="table-wrap"><table>
-<caption>Automated outcomes by check. This simulation uses rules and heuristics with synthetic status and note evidence.</caption>
+<caption>Each row shows how many incidents passed, failed or could not be decided automatically.</caption>
 <thead><tr><th scope="col">Quality check</th>{% for outcome in report.outcomes %}<th scope="col">{{ outcome }}</th>{% endfor %}</tr></thead>
 <tbody>{% for check, counts in report.checks.items() %}<tr><th scope="row">{{ check }}</th>{% for outcome in report.outcomes %}<td>{{ counts[outcome] }}</td>{% endfor %}</tr>{% endfor %}</tbody>
 </table></div>
 </section>
-<section><h2>Finding examples</h2>
-<p>Open an example to inspect the rule and supporting evidence. The workbook includes all check results.</p>
+<section><h2>2. Review the report</h2>
+<p>Insufficient evidence means the audit lacked the data to decide. Needs judgement means a person should interpret the evidence. Open any example to see the rule and evidence.</p>
 {% for item in report.examples %}
 <details><summary>{{ item.check }} · {{ item.suggested }} · {{ item.incident }}</summary>
 <p><strong>Rule</strong> {{ item.rule }}</p><p><strong>Evidence</strong> {{ item.evidence }}</p><p>{{ item.reason }}</p>
 </details>
 {% endfor %}
 </section>
-<section class="review"><h2>Review report and export</h2>
-<p>Record any follow-up or evidence limitations once. The review acknowledgement appears in the workbook alongside the automated outcomes.</p>
+<section class="review"><h2>3. Approve and download</h2>
+<p>Review this report once and add a note if needed. The workbook includes your approval to export and the full list of automated results.</p>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 <form method="post" action="{{ url_for('audit_cycle') }}">
 <label for="review-note">Report note (optional)</label>

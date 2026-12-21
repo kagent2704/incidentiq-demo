@@ -147,7 +147,7 @@ def cycle_workbook(report, note):
 
 @app.get("/workspace")
 def workspace():
-    return render_template("index.html")
+    return redirect(url_for("home"))
 
 
 def audit_budget(source):
