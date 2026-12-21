@@ -140,7 +140,9 @@ def cycle_workbook(report, note):
     output = io.BytesIO()
     workbook.save(output)
     output.seek(0)
-    return send_file(output, as_attachment=True, download_name=f"IncidentIQ_Audit_{report['start']}.xlsx")
+    return send_file(output, as_attachment=True,
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                     download_name=f"IncidentIQ_Audit_{report['start']}.xlsx")
 
 
 @app.get("/workspace")
