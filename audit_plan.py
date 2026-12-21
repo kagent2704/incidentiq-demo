@@ -8,8 +8,8 @@ MAX_POPULATION = 10000
 DEMO_SIZE = 3000
 
 
-def quality_findings(ticket):
-    findings = evaluate(ticket, use_model=False)
+def quality_findings(ticket, window_start=None):
+    findings = evaluate(ticket, use_model=False, window_start=window_start)
     if ticket.get("state", "").casefold() in {"open", "new", "in progress", "on hold", "pending"}:
         resolution = findings[-1]
         resolution.update(suggested="Not applicable", reason="The incident is still open.")

@@ -67,7 +67,7 @@ def read_batch(stream, month, service, limit=30):
     return batch
 
 
-def evaluate(ticket, use_model=True):
+def evaluate(ticket, use_model=True, window_start=None):
     def get(key):
         return ticket.get(key, "")
 
@@ -130,10 +130,15 @@ def evaluate(ticket, use_model=True):
         if any(point < opened or point > resolved for point, *_ in notes):
             raise ValueError
         within = [(point, action, status) for point, action, status in notes if point <= end]
-        times = [opened, *(point for point, _, _ in within), end]
+        observed = within
+        baseline = opened
+        if window_start is not None:
+            observed = [(point, action, status) for point, action, status in within if point >= window_start]
+            baseline = max((point for point, _, _ in within if point < window_start), default=opened)
+        times = [baseline, *(point for point, _, _ in observed), end]
         worst = max(zip(times, times[1:]), key=lambda gap: gap[1] - gap[0])
         gap_hours = (worst[1] - worst[0]).total_seconds() / 3600
-        incomplete = any(not action.strip() or not status.strip() for _, action, status in within)
+        incomplete = any(not action.strip() or not status.strip() for _, action, status in observed)
         add("Work notes", gap_hours <= 72 and not incomplete,
             f"{worst[0]:%Y-%m-%d %H:%M} to {worst[1]:%Y-%m-%d %H:%M} ({gap_hours:g}h) | {note_evidence}",
             "Checks the longest interval and whether every note records an action and current status.")

@@ -1,0 +1,35 @@
+{% extends "quality_home.html" %}
+{% block extra_style %}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{padding:.65rem;border-bottom:1px solid #d6dfea;text-align:right}th:first-child{text-align:left}.table-wrap{overflow:auto}caption{text-align:left;margin-bottom:1rem;color:#46566c}details{padding:.65rem 0}summary{cursor:pointer;font-weight:600}textarea{display:block;width:min(100%,45rem);box-sizing:border-box;font:inherit;padding:.65rem;margin:.35rem 0 1rem}input[type=checkbox]{display:inline;margin-right:.4rem}.review button{margin-top:.9rem}
+{% endblock %}
+{% block content %}
+<a href="{{ url_for('home') }}">Back to IncidentIQ</a>
+<h1>30-day audit report</h1>
+<p>Synthetic scheduled run · {{ report.start }} to {{ report.end }} UTC (end exclusive) · Checklist {{ version }}</p>
+<section>
+<h2>Audit coverage</h2>
+<p><strong>{{ "{:,}".format(report.population) }}</strong> incidents screened, including {{ report.carryovers }} carried over from a prior window.</p>
+<div class="table-wrap"><table>
+<caption>Automated outcomes by check. This simulation uses rules and heuristics with synthetic status and note evidence.</caption>
+<thead><tr><th scope="col">Quality check</th>{% for outcome in report.outcomes %}<th scope="col">{{ outcome }}</th>{% endfor %}</tr></thead>
+<tbody>{% for check, counts in report.checks.items() %}<tr><th scope="row">{{ check }}</th>{% for outcome in report.outcomes %}<td>{{ counts[outcome] }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+</table></div>
+</section>
+<section><h2>Finding examples</h2>
+<p>Open an example to inspect the rule and supporting evidence. The workbook includes all check results.</p>
+{% for item in report.examples %}
+<details><summary>{{ item.check }} · {{ item.suggested }} · {{ item.incident }}</summary>
+<p><strong>Rule</strong> {{ item.rule }}</p><p><strong>Evidence</strong> {{ item.evidence }}</p><p>{{ item.reason }}</p>
+</details>
+{% endfor %}
+</section>
+<section class="review"><h2>Review report and export</h2>
+<p>Record any follow-up or evidence limitations once. The review acknowledgement appears in the workbook alongside the automated outcomes.</p>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<form method="post" action="{{ url_for('audit_cycle') }}">
+<label for="review-note">Report note (optional)</label>
+<textarea id="review-note" name="review_note" rows="3" maxlength="500">{{ note|default('') }}</textarea>
+<label><input type="checkbox" name="reviewed" value="yes" required>I reviewed the audit report and approve it for export.</label>
+<button>Approve and download workbook</button>
+</form></section>
+{% endblock %}

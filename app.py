@@ -18,6 +18,7 @@ from openpyxl.utils import get_column_letter
 from audit import REVIEW, VERSION, evaluate, read_batch
 from audit_plan import DEMO_SIZE, MAX_POPULATION, demo_population, outstanding, selection_plan
 from context_engine import contextualize
+from cycle_audit import cycle_report
 from investigation import investigate
 from service_quality import SLA_STATES, incident_metrics, summarize
 
@@ -81,6 +82,65 @@ def enable_browser_inference(response):
 @app.get("/")
 def home():
     return render_template("quality_home.html", demo_size=DEMO_SIZE)
+
+
+@app.route("/audit-cycle", methods=["GET", "POST"])
+def audit_cycle():
+    report = cycle_report(read_batch(io.StringIO(sample_text()), "", ""))
+    if request.method == "GET":
+        return render_template("cycle_report.html", report=report, version=VERSION)
+
+    note = request.form.get("review_note", "").strip()
+    if request.form.get("reviewed") != "yes" or len(note) > 500:
+        return render_template("cycle_report.html", report=report, version=VERSION,
+                               note=note[:500], error="Confirm the report review and limit notes to 500 characters."), 400
+    return cycle_workbook(report, note)
+
+
+def cycle_workbook(report, note):
+    workbook = Workbook()
+    summary = workbook.active
+    summary.title = "Audit report"
+    summary.append(["30-day incident quality audit", "Synthetic simulation"])
+    summary.append(["Window, UTC (end exclusive)", f"{report['start']} to {report['end']}"])
+    summary.append(["Policy", VERSION])
+    summary.append(["Incidents screened", report["population"]])
+    summary.append(["Carryovers", report["carryovers"]])
+    summary.append(["Report review", "Acknowledged for export. Ticket-level outcomes remain automated."])
+    summary.append(["Review recorded (UTC)", datetime.now(timezone.utc).isoformat(timespec="seconds")])
+    summary.append(["Report-level note", note])
+    summary.append([])
+    summary.append(["Check", *report["outcomes"]])
+    for check, counts in report["checks"].items():
+        summary.append([check, *(counts[outcome] for outcome in report["outcomes"])])
+    evidence = workbook.create_sheet("Check evidence")
+    evidence.append(["Incident", "Check", "Outcome", "Rule", "Evidence", "Reason"])
+    for finding in report["findings"]:
+        evidence.append([finding[key] for key in ("incident", "check", "suggested", "rule", "evidence", "reason")])
+    for sheet, widths, headers in (
+        (summary, [42, 33, 17, 26, 24, 22], {1, 10}),
+        (evidence, [18, 21, 24, 52, 85, 55], {1}),
+    ):
+        for index, width in enumerate(widths, 1):
+            sheet.column_dimensions[get_column_letter(index)].width = width
+        for row in sheet.iter_rows():
+            for cell in row:
+                if isinstance(cell.value, str):
+                    cell.data_type = "s"
+                cell.alignment = Alignment(vertical="top", wrap_text=True)
+                if cell.row in headers:
+                    cell.font = Font(color="FFFFFF", bold=True)
+                    cell.fill = PatternFill("solid", fgColor="163744")
+            if sheet is evidence:
+                sheet.row_dimensions[row[0].row].height = 55 if row[0].row > 1 else 26
+        sheet.freeze_panes = "B11" if sheet is summary else "C2"
+    for row, height in ((2, 31), (6, 48), (7, 30), (8, 115), (10, 31)):
+        summary.row_dimensions[row].height = height
+    evidence.auto_filter.ref = evidence.dimensions
+    output = io.BytesIO()
+    workbook.save(output)
+    output.seek(0)
+    return send_file(output, as_attachment=True, download_name=f"IncidentIQ_Audit_{report['start']}.xlsx")
 
 
 @app.get("/workspace")
