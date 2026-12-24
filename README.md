@@ -1,6 +1,8 @@
 # IncidentIQ
 
-IncidentIQ is a Python/Flask demo for monthly service-quality audits. It evaluates the seven ticket-quality parameters, reads exported response and resolution SLA records, summarizes queue performance, and generates a reviewer-approved workbook.
+IncidentIQ is a Flask demo for a 30-day incident quality audit. It runs seven checks on sample incidents and exports an Excel report after one review acknowledgement.
+
+[User guide](docs/user-guide.md) · [How the agent works](docs/agent-design.md) · [Live demo](https://incidentiq-demo-delta.vercel.app/)
 
 ## Run locally
 
@@ -9,12 +11,11 @@ python -m pip install -r requirements.txt
 python app.py
 ```
 
-Open http://127.0.0.1:8067 and run the synthetic sample. To demonstrate a fresh audit, download and upload the second synthetic batch, select December 2026, and enter Retail Operations as the service line.
+Open http://127.0.0.1:8067 and select **Run 30-day demo audit**.
 
-1. Compare the response and resolution SLA summaries. Expand a queue to inspect the status, target, measured elapsed time, pauses, and source event evidence for its tickets.
-2. In the first batch, INC-1002 has a resolution breach, INC-1004 met its target after an approved pause, INC-1005 has unknown SLA results, and INC-1006 is open and ageing with its resolution SLA at risk.
-3. Check recurring work-note findings. Approve, reject, or correct failed and uncertain findings, then save the decisions. Corrections and rejections require a reason. To approve a corrective action as well, use **Confirm failure and approve action** on a failed finding.
-4. Export the **Audited Incidents**, **CAPA Tracker**, **Service Review**, and **SLA Evidence** worksheets. Confirmed failures enter CAPA, and confirmed repeats receive a suggested preventive action.
+## Earlier development workflows
+
+The notes below describe earlier experimental routes and fixtures. The current home page and /workspace lead to the 30-day report workflow.
 
 ## Input and demo policies
 
